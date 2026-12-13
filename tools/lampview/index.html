@@ -208,7 +208,7 @@ const SLOTS = [  // role 0 (hers) on the LEFT, role 1 (mine) on the RIGHT (D-06)
   { role: 0, id: "hers", series: "--series-2" },
   { role: 1, id: "mine", series: "--series-1" },
 ];
-const QUICK_MARKS = ["touching", "5cm", "30cm", "1m", "max cable", "knock"];
+const QUICK_MARKS = ["touching", "5cm", "30cm", "1m", "max cable", "knock", "lift", "set down", "table bang"];
 const HIST_MS = 10 * 60 * 1000;
 
 const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
@@ -660,6 +660,7 @@ function onMsg(m) {
   if (m.ev) {
     if (m.ev === "bump") { L.lastBumpG = m.g; L.bumps.push({ t }); logEvent(t, m.id, `bump ${m.g.toFixed(2)} g (count ${m.bseq})`); }
     else if (m.ev === "jolt") logEvent(t, m.id, `jolt ${m.g.toFixed(2)} g${m.g >= cfg.cBumpG ? " (over threshold)" : ""}`);
+    else if (m.ev === "knock") logEvent(t, m.id, `knock ${m.g.toFixed(2)} g, side ${Math.round(m.side * 100)}%, up ${m.up >= 0 ? "+" : ""}${m.up.toFixed(2)}${m.bump ? " (bump)" : ""}`);
     else if (m.ev === "mutual") {
       if (!mutuals.some((x) => Math.abs(x.t - t) < 1500)) mutuals.push({ t, id: m.id });
     }

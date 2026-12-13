@@ -53,6 +53,8 @@ uint32_t gPeerColour = 0xFFFFFF;
 uint32_t gVibeOffMs = 0;
 uint32_t gMsgSeq = 0;  // shared by telemetry and events, so the viewer can de-duplicate
 uint32_t gLastTelemetryMs = 0, gLastCfgMs = 0;
+uint32_t gDrawMaxUs = 0;  // longest screen draw since the last telemetry (read-rate measurement)
+float gLastDrawMaxMs = 0.0f;  // the same, as last reported, for the status screen
 
 // ---------------------------------------------------------------------------
 // Telemetry for the host viewer
@@ -83,6 +85,19 @@ class Json {
     char t[24];
     snprintf(t, sizeof(t), "%.*f", dp, v);
     return key(k).raw(t);
+  }
+  Json& vec(const char* k, const float* v, int n, int dp = 3) {
+    key(k);
+    return arr(v, n, dp);
+  }
+  Json& arr(const float* v, int n, int dp = 3) {
+    raw("[");
+    for (int i = 0; i < n; ++i) {
+      char t[16];
+      snprintf(t, sizeof(t), "%s%.*f", i ? "," : "", dp, v[i]);
+      raw(t);
+    }
+    return raw("]");
   }
   Json& hex(const char* k, uint32_t rgb) {
     char t[8];
@@ -125,12 +140,36 @@ void sendEvent(const char* ev, float g = NAN) {
   net::send(buf, len);
 }
 
+// One knock, measured per axis (bump::Knock): the raw material for deciding
+// whether the direction of a knock can tell a lamp-on-lamp knock from handling.
+void sendKnock(const bump::Knock& k) {
+  char buf[1024];
+  Json j = beginMsg(buf, sizeof(buf));
+  j.str("ev", "knock").num("at", k.atMs).flt("g", k.peakG, 3).flt("mg", k.magPeakG, 3).num("bump", k.bump);
+  j.flt("side", k.side, 3).flt("fside", k.firstSide, 3).flt("up", k.up, 3);
+  j.flt("seam", k.seam, 3).flt("sshare", k.seamShare, 3);
+  j.num("n", k.samples).num("dur", k.durMs);
+  j.vec("grav", k.grav, 3).vec("first", k.first, 3).vec("peak", k.peak, 3);
+  j.key("tr").raw("[");
+  for (int i = 0; i < k.traceN; ++i) {
+    if (i) j.raw(",");
+    j.arr(k.trace[i], 3, 2);
+  }
+  j.raw("]");
+  j.num("bseq", gBump.seq());
+  const size_t len = j.finish();
+  net::send(buf, len);
+  Serial.printf("# knock %.2fg seam %+.2f side %.0f%% up %+.2f%s  peak (%+.2f %+.2f %+.2f)  n=%u %ums\n", k.peakG,
+                k.seam, k.side * 100, k.up, k.bump ? " BUMP" : "", k.peak[0], k.peak[1], k.peak[2],
+                (unsigned)k.samples, (unsigned)k.durMs);
+}
+
 void sendTelemetry(uint32_t now) {
   const prox::Estimate& e = gProx.get();
   const ui::OrbState& o = gOrb.state();
   float ax = 0, ay = 0, az = 0, gx = 0, gy = 0, gz = 0;
-  M5.Imu.getAccel(&ax, &ay, &az);  // cached from the bump detector's last update
-  M5.Imu.getGyro(&gx, &gy, &gz);
+  gBump.accel(&ax, &ay, &az);     // the detector's latest sample
+  M5.Imu.getGyro(&gx, &gy, &gz);  // reads the data registers (the FIFO holds accel only)
 
   char buf[1024];
   Json j = beginMsg(buf, sizeof(buf));
@@ -142,7 +181,14 @@ void sendTelemetry(uint32_t now) {
   j.num("my", e.myRssi).num("peer", e.peerRssi).flt("comb", e.combined, 1).flt("smooth", e.smoothedRssi, 1);
   j.flt("psm", e.peerSmoothed, 1).flt("pps", e.packetsPerSec, 1);
   // Bump / IMU
-  j.flt("jolt", gBump.takeWindowPeakG(), 3).flt("base", gBump.baselineG(), 3);
+  j.flt("jolt", gBump.takeWindowPeakG(), 3).flt("djolt", gBump.takeWindowPeakDG(), 3).flt("base", gBump.baselineG(), 3);
+  // How fast the IMU is really read: samples/s, loop passes/s, longest gaps, longest screen draw (ms).
+  const bump::Detector::Rate rate = gBump.takeRate(micros());
+  gLastDrawMaxMs = gDrawMaxUs / 1000.0f;
+  j.flt("imuhz", rate.sampleHz, 0).flt("imugap", rate.maxSampleGapMs, 1).flt("loophz", rate.pollHz, 0);
+  j.flt("loopgap", rate.maxPollGapMs, 1).flt("drawms", gLastDrawMaxMs, 1);
+  j.num("imubatch", rate.maxBatch).num("imufifo", gBump.usingFifo());
+  gDrawMaxUs = 0;
   j.flt("ax", ax, 3).flt("ay", ay, 3).flt("az", az, 3).flt("gx", gx, 1).flt("gy", gy, 1).flt("gz", gz, 1);
   j.num("bseq", gBump.seq()).num("bage", ageOr(now, gBump.lastJoltMs()));
   j.num("pbage", ageOr(now, gPeerBumpMs)).num("mage", ageOr(now, gLastMutualMs));
@@ -212,10 +258,16 @@ void drawStatus(uint32_t now) {
   in.myRssi = e.myRssi;
   in.peerRssi = e.peerRssi;
   in.packetsPerSec = e.packetsPerSec;
-  M5.Imu.getAccel(&in.ax, &in.ay, &in.az);  // cached from the bump detector's last update
+  gBump.accel(&in.ax, &in.ay, &in.az);  // the detector's latest sample
   in.joltG = gBump.takeScreenPeakG();
   in.lastBumpG = gBump.seq() == 0 ? 0.0f : gBump.lastPeakG();
   in.bumpAgeMs = gBump.seq() == 0 ? UINT32_MAX : now - gBump.lastJoltMs();
+  in.imuHz = gBump.lastSampleHz();
+  in.loopGapMs = gBump.lastMaxPollGapMs();
+  in.drawMs = gLastDrawMaxMs;
+  in.knock = gBump.lastKnock();
+  in.knockAgeMs = in.knock ? now - in.knock->atMs : UINT32_MAX;
+  for (int i = 0; i < 3; ++i) in.grav[i] = gBump.gravity()[i];
   gStatus.frame(now, in);
 }
 
@@ -278,6 +330,15 @@ void setup() {
   M5.Display.setBrightness(120);
 
   Serial.printf("\n# lamp %s (role %d) booting, IMU=%d\n", DEVICE_ID, DEVICE_ROLE, (int)M5.Imu.getType());
+  // The accelerometer's own settings (read-rate measurement, 2026-12-13). On the
+  // BMI270 (I2C 0x68), ACC_CONF 0x40 holds the output data rate in its low 4 bits
+  // (8 = 100 Hz, 12 = 1600 Hz) and the filter mode above; ACC_RANGE 0x41 (0 = 2 g .. 3 = 16 g).
+  if (M5.Imu.getType() == m5::imu_t::imu_bmi270) {
+    const uint8_t accConf = M5.In_I2C.readRegister8(0x68, 0x40, 400000);
+    const uint8_t accRange = M5.In_I2C.readRegister8(0x68, 0x41, 400000);
+    Serial.printf("# imu BMI270 ACC_CONF=0x%02X (odr code %u) ACC_RANGE=0x%02X\n", accConf, accConf & 0x0F, accRange);
+  }
+  gBump.begin();  // 400 Hz with the FIFO on (prints the settings and a self-check)
   if (M5.Display.width() != cfg::kScreenW || M5.Display.height() != cfg::kScreenH) {
     Serial.printf("# ERROR: display is %dx%d at rotation %d, but the UI is laid out for %dx%d\n",
                   M5.Display.width(), M5.Display.height(), (int)M5.Display.getRotation(), cfg::kScreenW,
@@ -319,6 +380,8 @@ void loop() {
     Serial.printf("# jolt peak=%.2fg%s\n", joltG, joltG >= cfg::kBumpThresholdG ? " (BUMP)" : "");
     sendEvent("jolt", joltG);
   }
+  bump::Knock knock;
+  if (gBump.takeKnock(&knock)) sendKnock(knock);
 
   // Proximity at ~20 Hz.
   if (now - gLastProxMs >= 50) {
@@ -348,6 +411,7 @@ void loop() {
                  static_cast<uint8_t>(gFsm.state()));
   }
 
+  const uint32_t drawStartUs = micros();
   if (cfg::kStatusScreen) {
     if (now - gLastFrameMs >= cfg::kStatusFrameMs) {
       gLastFrameMs = now;
@@ -364,6 +428,8 @@ void loop() {
       drawDebug(gProx.get());
     }
   }
+  const uint32_t drawUs = micros() - drawStartUs;
+  if (drawUs > gDrawMaxUs) gDrawMaxUs = drawUs;
 
   const uint32_t telemetryMs = net::wifiUp() ? TELEMETRY_PERIOD_MS : TELEMETRY_SERIAL_PERIOD_MS;
   if (TELEMETRY_PERIOD_MS > 0 && now - gLastTelemetryMs >= telemetryMs) {

@@ -11,7 +11,7 @@ Each lamp is an M5Stack Core2 v1.3 on an M5GO Bottom2, in a 3D-printed heart-hal
 | Path | What |
 |---|---|
 | `src/main.cpp` | Lamp firmware: the main loop, telemetry and the debug overlay |
-| `src/proximity/` | Bluetooth link (`ble_link`), signal smoothing (`proximity`), IMU jolts (`bump`) and the proximity state machine (`fsm`) |
+| `src/proximity/` | Bluetooth link (`ble_link`), signal smoothing (`proximity`), IMU jolts (`bump`, fed at 400 Hz by the BMI270 FIFO in `imu_fifo`) and the proximity state machine (`fsm`) |
 | `src/ui/orb_view.*` | The orb renderer, including the merge animation |
 | `src/ui/status_view.*` | The test screen: state, signal and accelerometer as text. On by default while tuning (`STATUS_SCREEN` in `include/config.h`) |
 | `src/net/telemetry.*` | Telemetry to Lampview, over USB serial or Wi-Fi (UDP) |
@@ -19,9 +19,11 @@ Each lamp is an M5Stack Core2 v1.3 on an M5GO Bottom2, in a 3D-printed heart-hal
 | `include/config.h` | All tuning values: thresholds and timings |
 | `include/secrets.h` | Pair ID and Wi-Fi credentials. Gitignored: copy `secrets.example.h` |
 | `docs/proximity-fsm.*` | The state machine: spec (`.md`), overview diagram (`.png`, drawn from the `.svg`) and a detailed one (`proximity-fsm-detailed.*`) |
+| `docs/ui-handoff.md` | For UI work: the state-machine events to hook animations to, their timing, and what is still changing |
 | `test/host/` | Host-side unit tests for the state machine |
 | `tools/lampview/` | Lampview, the live dashboard for both lamps |
 | `tools/fsm_report.py` | Summarises a Lampview log for tuning |
+| `tools/knock_report.py` | Lists the knocks in a Lampview log by direction, grouped by mark (I-21) |
 | `tools/rssi_capture.py` | Older raw RSSI capture from the serial CSV |
 | `cad/` | Enclosure CAD (exports; the Fusion cloud document is the source of truth). See `cad/README.md` |
 | `logs/` | Lampview logs (gitignored) |
@@ -50,6 +52,7 @@ It opens http://127.0.0.1:8787/ (or the next free port), finds lamps on USB auto
 ```sh
 bash tools/run_host_tests.sh                                   # state machine unit tests (needs a host g++, e.g. MSYS2 ucrt64)
 ~/.platformio/penv/Scripts/python.exe tools/fsm_report.py      # report on the newest Lampview log
+~/.platformio/penv/Scripts/python.exe tools/knock_report.py    # knocks by direction, per mark (add --trace for samples)
 ```
 
 The report lists each transition with the rule that caused it (T1–T13), any time the lamps disagreed, and which jolts paired into mutual knocks.

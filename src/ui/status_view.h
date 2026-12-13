@@ -10,7 +10,18 @@
 //     thresholds, plus the raw readings in each direction
 //   - the accelerometer: x/y/z and |a| in g, and a jolt bar (peak-held, so a
 //     knock stays visible) marked with the bump threshold
+//   - the last knock, measured per axis (bump::Knock): its size, how much of it
+//     was sideways, and a dial drawn as if looking at the screen: a thick arrow
+//     for the peak push, a thin line for the first sample, a dot (towards you)
+//     or a cross (away) for the part through the screen, and a blue mark where
+//     the lamp thinks "up" is and an amber mark on the seam side (D-11: right
+//     on hers, left on mine). "seam +" = pushed away from the seam, as a real
+//     lamp-on-lamp knock should be
 #include <stdint.h>
+
+namespace bump {
+struct Knock;
+}
 
 namespace ui {
 
@@ -28,6 +39,12 @@ struct StatusInputs {
   float joltG;          // largest jolt since the previous frame
   float lastBumpG;      // peak of the latest bump (0 = none yet)
   uint32_t bumpAgeMs;   // since the latest bump (UINT32_MAX = none yet)
+  float imuHz;          // IMU samples read per second
+  float loopGapMs;      // longest loop pass (no IMU reads meanwhile)
+  float drawMs;         // longest screen draw
+  const bump::Knock* knock;  // the last knock (nullptr = none yet)
+  uint32_t knockAgeMs;
+  float grav[3];        // the current gravity estimate, IMU frame, g
 };
 
 class StatusView {

@@ -109,6 +109,6 @@ constexpr uint32_t kFrameMs = 25;  // ~40 fps cap
 #define STATUS_SCREEN 1
 #endif
 constexpr bool kStatusScreen = STATUS_SCREEN;
-constexpr uint32_t kStatusFrameMs = 100;  // 10 fps: the full-screen push takes ~30 ms
+constexpr uint32_t kStatusFrameMs = 100;  // 10 fps: drawing and pushing the full screen takes ~56 ms (measured 2026-12-13)
 
 }  // namespace cfg
