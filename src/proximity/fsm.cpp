@@ -34,6 +34,7 @@ Params defaultParams() {
   p.roomOut = cfg::kRoomExit;
   p.closeIn = cfg::kCloseEnter;
   p.closeOut = cfg::kCloseExit;
+  p.agreeDb = cfg::kCloseAgreeDb;
   p.knockMatchMs = cfg::kBumpMatchWindowMs;
   p.knockFreshMs = cfg::kKnockFreshMs;
   p.joinWindowMs = cfg::kJoinWindowMs;
@@ -66,6 +67,16 @@ void Machine::go(State to, uint8_t id, uint32_t nowMs) {
   }
   state_ = to;
   enteredMs_ = nowMs;
+}
+
+bool Machine::closeEnough(const Inputs& in) const {
+  // Our own reading clears close-in; or it's within the agreement zone below it
+  // and the partner's own reading clears close-in. The two lamps' readings differ
+  // by 1-3 dB and update at different moments; this stops one lamp from being
+  // left out by a fraction of a dB. Both apply the same rule to the same pair of
+  // values, so they decide alike.
+  if (in.rssi > p_.closeIn) return true;
+  return in.rssi > p_.closeIn - p_.agreeDb && in.peerRssi > p_.closeIn;
 }
 
 bool Machine::update(const Inputs& in) {
@@ -105,7 +116,7 @@ bool Machine::update(const Inputs& in) {
         }
         lockout_ = false;
       }
-      if (in.rssi <= p_.closeIn) break;
+      if (!closeEnough(in)) break;
 
       // T5: a mutual knock, i.e. both lamps jolted at nearly the same moment, recently.
       const bool mutual = local_.usable() && peer_.usable() && gap(L, P) <= p_.knockMatchMs &&

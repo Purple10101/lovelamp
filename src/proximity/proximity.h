@@ -18,6 +18,7 @@ struct Estimate {
   float smoothedRssi = -100.0f;
   int8_t myRssi = ble::kNoRssi;   // median of how we hear the peer (advertised back)
   int8_t peerRssi = ble::kNoRssi; // the peer's report of how it hears us
+  float peerSmoothed = NAN;       // the peer's own smoothed signal (NAN = none, or stale)
   float combined = NAN;           // the value fed to the filter this tick
   float packetsPerSec = 0.0f;
   bool peerPresent = false;

@@ -1,0 +1,253 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1600" viewBox="0 0 2400 1600" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <!-- The detailed companion to proximity-fsm.svg: every rule with its exact
+       guard, the thresholds on a ruler, and the inputs and timers. Values match
+       include/config.h on 2026-12-13. Render: headless Chrome, 2x, 2400x1600. -->
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2b2f36"/>
+    </marker>
+    <marker id="arrowGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+    <linearGradient id="merge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FF4080"/>
+      <stop offset="1" stop-color="#40A0FF"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="2400" height="1600" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f2328">Lovelamp proximity state machine: detailed</text>
+  <text x="40" y="80" font-size="17" fill="#6b7280">v1.1, 2026-12-13. Every rule with its exact guard. Both lamps run it and broadcast their state and signal to stay in step. Overview: docs/proximity-fsm.png · Spec: docs/proximity-fsm.md</text>
+
+  <!-- Superstate: partner heard -->
+  <rect x="560" y="110" width="1800" height="890" rx="26" fill="#f8fafc" stroke="#9aa3af" stroke-width="2" stroke-dasharray="10 8"/>
+  <text x="586" y="143" font-size="16" font-weight="700" fill="#6b7280" letter-spacing="1.5">PARTNER HEARD (a packet in the last 6 s)</text>
+
+  <g fill="none" stroke="#2b2f36" stroke-width="2.5">
+    <!-- Self-loop on ALONE -->
+    <path d="M 186 505 C 80 450, 80 630, 186 575" marker-end="url(#arrow)"/>
+    <!-- Forward arcs (top) -->
+    <path d="M 330 473 Q 500 310 670 473" marker-end="url(#arrow)"/>
+    <path d="M 790 473 Q 960 310 1130 473" marker-end="url(#arrow)"/>
+    <path d="M 1250 473 Q 1420 310 1590 473" marker-end="url(#arrow)"/>
+    <path d="M 1710 473 Q 1880 310 2050 473" marker-end="url(#arrow)"/>
+    <!-- Backward arcs (bottom) -->
+    <path d="M 1130 607 Q 960 770 790 607" marker-end="url(#arrow)"/>
+    <path d="M 1590 607 Q 1420 770 1250 607" marker-end="url(#arrow)"/>
+    <!-- MERGE back to NEAR2 -->
+    <path d="M 2110 630 L 2110 865 Q 2110 890 2085 890 L 1215 890 Q 1190 890 1190 865 L 1190 638" marker-end="url(#arrow)"/>
+  </g>
+  <!-- Silence: whole superstate back to ALONE -->
+  <path d="M 560 850 Q 300 850 296 638" fill="none" stroke="#6b7280" stroke-width="2.5" stroke-dasharray="9 6" marker-end="url(#arrowGrey)"/>
+
+  <!-- States -->
+  <g font-size="15" text-anchor="middle">
+    <circle cx="270" cy="540" r="90" fill="#eef0f3" stroke="#2b2f36" stroke-width="2.5"/>
+    <text x="270" y="506" fill="#6b7280">S1</text>
+    <text x="270" y="536" font-size="25" font-weight="700" fill="#1f2328">ALONE</text>
+    <text x="270" y="564" font-size="14" fill="#4b5563">partner not heard</text>
+    <text x="270" y="583" font-size="14" fill="#4b5563">(also at boot)</text>
+
+    <circle cx="730" cy="540" r="90" fill="#eaf2fd" stroke="#2b2f36" stroke-width="2.5"/>
+    <text x="730" y="506" fill="#6b7280">S2</text>
+    <text x="730" y="536" font-size="25" font-weight="700" fill="#1f2328">NEAR1</text>
+    <text x="730" y="564" font-size="14" fill="#4b5563">heard, weakly</text>
+    <text x="730" y="583" font-size="14" fill="#4b5563">(another room?)</text>
+
+    <circle cx="1190" cy="540" r="90" fill="#d7e6fb" stroke="#2b2f36" stroke-width="2.5"/>
+    <text x="1190" y="506" fill="#6b7280">S3</text>
+    <text x="1190" y="536" font-size="25" font-weight="700" fill="#1f2328">NEAR2</text>
+    <text x="1190" y="564" font-size="14" fill="#4b5563">heard strongly,</text>
+    <text x="1190" y="583" font-size="14" fill="#4b5563">up to touching</text>
+
+    <circle cx="1650" cy="540" r="90" fill="#efe4fb" stroke="#2b2f36" stroke-width="2.5"/>
+    <text x="1650" y="506" fill="#6b7280">S4</text>
+    <text x="1650" y="536" font-size="25" font-weight="700" fill="#1f2328">TOUCH</text>
+    <text x="1650" y="564" font-size="14" fill="#4b5563">together,</text>
+    <text x="1650" y="583" font-size="14" fill="#4b5563">knock confirmed</text>
+
+    <circle cx="2110" cy="540" r="90" fill="url(#merge)" stroke="#2b2f36" stroke-width="2.5"/>
+    <text x="2110" y="506" fill="#ffffff">S5</text>
+    <text x="2110" y="536" font-size="25" font-weight="700" fill="#ffffff">MERGE</text>
+    <text x="2110" y="564" font-size="14" fill="#ffffff">hers' orb is on</text>
+    <text x="2110" y="583" font-size="14" fill="#ffffff">mine's screen</text>
+  </g>
+
+  <!-- Transition labels -->
+  <g font-size="17" text-anchor="middle" fill="#1f2328">
+    <!-- self-loop -->
+    <text x="110" y="408" fill="#6b7280" font-weight="700" font-size="14">(no change)</text>
+    <text x="110" y="430">no packets</text>
+
+    <!-- T2 -->
+    <text x="500" y="330" fill="#6b7280" font-weight="700" font-size="14">T2</text>
+    <text x="500" y="354">any packet from the partner</text>
+
+    <!-- T3 -->
+    <text x="960" y="330" fill="#6b7280" font-weight="700" font-size="14">T3</text>
+    <text x="960" y="354">s &gt; −66 dBm</text>
+
+    <!-- T5 / T6 -->
+    <text x="1420" y="170" fill="#6b7280" font-weight="700" font-size="14">T5 · TOUCH</text>
+    <text x="1420" y="194">mutual knock + close enough</text>
+    <text x="1420" y="216" fill="#4b5563" font-size="15">and the 1 s re-touch lockout is over</text>
+    <text x="1420" y="250" fill="#6b7280" font-weight="700" font-size="14">T6 · JOIN</text>
+    <text x="1420" y="274">partner in TOUCH + close enough</text>
+    <text x="1420" y="296" fill="#4b5563" font-size="15">and this lamp jolted in the last 3 s</text>
+    <text x="1420" y="330" fill="#6b7280" font-style="italic" font-size="15">entry: orb flash (no buzz)</text>
+    <text x="1420" y="350" fill="#6b7280" font-style="italic" font-size="15">starts the 3 s merge and 1 s settle timers</text>
+
+    <!-- T10 -->
+    <text x="1880" y="250" fill="#6b7280" font-weight="700" font-size="14">T10</text>
+    <text x="1880" y="274">3 s in TOUCH</text>
+    <text x="1880" y="296" fill="#4b5563" font-size="15">and the partner is in TOUCH or MERGE</text>
+    <text x="1880" y="330" fill="#6b7280" font-style="italic" font-size="15">entry: hers' orb crosses to mine (1.2 s)</text>
+
+    <!-- T4 -->
+    <text x="960" y="726" fill="#6b7280" font-weight="700" font-size="14">T4</text>
+    <text x="960" y="750">s &lt; −71 dBm</text>
+
+    <!-- T7-T9 -->
+    <text x="1420" y="726" fill="#6b7280" font-weight="700" font-size="14">T7 · T8* · T9</text>
+    <text x="1420" y="750"><tspan font-weight="700">T7</tspan>  s &lt; −59 dBm</text>
+    <text x="1420" y="774"><tspan font-weight="700">T8*</tspan>  a jolt on either lamp, after the 1 s settle</text>
+    <text x="1420" y="798"><tspan font-weight="700">T9</tspan>  the partner hasn't reported TOUCH/MERGE</text>
+    <text x="1420" y="820">within 1.5 s, or has since left it</text>
+    <text x="1420" y="850" fill="#6b7280" font-style="italic" font-size="15">exit: the 1 s re-touch lockout starts</text>
+
+    <!-- T11-T13 -->
+    <text x="1650" y="926" fill="#6b7280" font-weight="700" font-size="14">T11 · T12 · T13</text>
+    <text x="1650" y="950"><tspan font-weight="700">T11</tspan>  s &lt; −59 dBm   ·   <tspan font-weight="700">T12</tspan>  a jolt on either lamp   ·   <tspan font-weight="700">T13</tspan>  the partner reports NEAR2 or lower</text>
+    <text x="1650" y="976" fill="#6b7280" font-style="italic" font-size="15">exit: hers' orb returns home (by any rule, T1 too) · on to NEAR2, the 1 s re-touch lockout starts</text>
+
+    <!-- T1 -->
+    <text x="330" y="900" fill="#6b7280" font-weight="700" font-size="14">T1</text>
+    <text x="330" y="924">no packet for 6 s</text>
+    <text x="330" y="946" fill="#6b7280" font-size="15">from any state in the box</text>
+    <text x="330" y="966" fill="#6b7280" font-size="15">(checked first)</text>
+  </g>
+
+  <!-- ================= Bottom panels ================= -->
+  <g font-size="15" fill="#1f2328">
+    <!-- Panel A: signal ruler -->
+    <rect x="40" y="1030" width="870" height="500" rx="18" fill="#ffffff" stroke="#d1d5db" stroke-width="2"/>
+    <text x="64" y="1066" font-size="16" font-weight="700" fill="#6b7280" letter-spacing="1.5">SIGNAL THRESHOLDS</text>
+    <text x="64" y="1090" fill="#6b7280">s = this lamp's smoothed signal in dBm (both directions averaged). Ruler: −80 to −40 dBm.</text>
+
+    <!-- x(v) = 100 + (v + 80) * 19 -->
+    <text x="100" y="1124" font-weight="700" fill="#4b5563">NEAR1 ↔ NEAR2</text>
+    <rect x="100" y="1134" width="171" height="36" fill="#eaf2fd" stroke="#9aa3af"/>
+    <rect x="271" y="1134" width="95" height="36" fill="#f3f4f6" stroke="#9aa3af"/>
+    <rect x="366" y="1134" width="494" height="36" fill="#d7e6fb" stroke="#9aa3af"/>
+    <g text-anchor="middle">
+      <text x="185" y="1157">NEAR1</text>
+      <text x="318" y="1157" fill="#6b7280">hold</text>
+      <text x="613" y="1157">NEAR2</text>
+    </g>
+
+    <text x="100" y="1206" font-weight="700" fill="#4b5563">NEAR2 ↔ TOUCH / MERGE</text>
+    <rect x="100" y="1216" width="399" height="36" fill="#fde8e8" stroke="#9aa3af"/>
+    <rect x="499" y="1216" width="152" height="36" fill="#f3f4f6" stroke="#9aa3af"/>
+    <rect x="651" y="1216" width="57" height="36" fill="#fde9c8" stroke="#9aa3af"/>
+    <rect x="708" y="1216" width="152" height="36" fill="#efe4fb" stroke="#9aa3af"/>
+    <g text-anchor="middle">
+      <text x="300" y="1239">a touch ends (T7, T11)</text>
+      <text x="575" y="1239" fill="#6b7280">a touch holds</text>
+      <text x="680" y="1239" font-size="13">zone</text>
+      <text x="784" y="1239">close</text>
+    </g>
+
+    <!-- threshold lines -->
+    <g stroke="#6b7280" stroke-width="1.5" stroke-dasharray="4 4">
+      <line x1="271" y1="1128" x2="271" y2="1262"/>
+      <line x1="366" y1="1128" x2="366" y2="1262"/>
+      <line x1="499" y1="1128" x2="499" y2="1262"/>
+      <line x1="651" y1="1128" x2="651" y2="1262"/>
+      <line x1="708" y1="1128" x2="708" y2="1262"/>
+    </g>
+    <g text-anchor="middle" font-size="14" fill="#4b5563">
+      <text x="100" y="1280">−80</text>
+      <text x="271" y="1280">−71</text>
+      <text x="366" y="1280">−66</text>
+      <text x="499" y="1280">−59</text>
+      <text x="645" y="1280">−51</text>
+      <text x="714" y="1280">−48</text>
+      <text x="860" y="1280">−40</text>
+    </g>
+
+    <text x="64" y="1320"><tspan font-weight="700">s &gt; −66</tspan>: NEAR1 → NEAR2 (T3).  <tspan font-weight="700">s &lt; −71</tspan>: back to NEAR1 (T4).  In between: no change.</text>
+    <text x="64" y="1346"><tspan font-weight="700">s &gt; −48</tspan>: close enough. A mutual knock now enters TOUCH (T5).</text>
+    <text x="64" y="1372"><tspan font-weight="700">−51 &lt; s ≤ −48</tspan> (agreement zone): close enough only while the partner's own</text>
+    <text x="84" y="1394">reading s_peer &gt; −48. Both lamps apply this to the same two numbers, so they agree.</text>
+    <text x="64" y="1420"><tspan font-weight="700">s &lt; −59</tspan>: TOUCH and MERGE end (T7, T11). From −59 up, a touch holds: only a</text>
+    <text x="84" y="1442">jolt or the partner can end it, since the signal can't tell touching from ~10 cm.</text>
+    <text x="64" y="1476" fill="#6b7280">−48 was set from the status screen (2026-12-13). −66 / −71 are placeholders: nothing</text>
+    <text x="64" y="1498" fill="#6b7280">has been measured at 1 m or beyond yet.</text>
+
+    <!-- Panel B: inputs -->
+    <rect x="940" y="1030" width="700" height="500" rx="18" fill="#ffffff" stroke="#d1d5db" stroke-width="2"/>
+    <text x="964" y="1066" font-size="16" font-weight="700" fill="#6b7280" letter-spacing="1.5">INPUTS (read every 50 ms)</text>
+    <text x="964" y="1104" font-weight="700">present</text>
+    <text x="1110" y="1104">a partner packet arrived in the last 6 s</text>
+    <text x="964" y="1134" font-weight="700">s</text>
+    <text x="1110" y="1134">this lamp's smoothed signal: 1.5 s median, then a 0.6 s</text>
+    <text x="1110" y="1154">average, of how each lamp hears the other</text>
+    <text x="964" y="1184" font-weight="700">s_peer</text>
+    <text x="1110" y="1184">the partner's own s, from its advert (unknown if stale)</text>
+    <text x="964" y="1214" font-weight="700">peer state</text>
+    <text x="1110" y="1214">the partner's state, from its advert (sent at once on change)</text>
+    <text x="964" y="1244" font-weight="700">jolt</text>
+    <text x="1110" y="1244">|a| jumps more than 0.25 g from its baseline, on either lamp.</text>
+    <text x="1110" y="1264">The partner's jolts arrive in its advert.</text>
+    <text x="964" y="1294" font-weight="700">mutual knock</text>
+    <text x="1110" y="1294">a jolt on each lamp at most 0.5 s apart, the newer one</text>
+    <text x="1110" y="1314">at most 3 s ago</text>
+    <text x="964" y="1344" font-weight="700">close enough</text>
+    <text x="1110" y="1344">s &gt; −48, or s &gt; −51 while s_peer &gt; −48</text>
+
+    <text x="964" y="1392" font-size="16" font-weight="700" fill="#6b7280" letter-spacing="1.5">HOW THE RULES ARE CHECKED</text>
+    <text x="964" y="1424">Every 50 ms, T1 first, then the rules leaving the current state</text>
+    <text x="964" y="1446">in T-number order. The first match wins.</text>
+    <text x="964" y="1476">Each jolt can cause one transition only, then it is used up.</text>
+    <text x="964" y="1506">The orb's lean follows s continuously; the states add the events.</text>
+
+    <!-- Panel C: timers -->
+    <rect x="1670" y="1030" width="690" height="500" rx="18" fill="#ffffff" stroke="#d1d5db" stroke-width="2"/>
+    <text x="1694" y="1066" font-size="16" font-weight="700" fill="#6b7280" letter-spacing="1.5">TIMERS AND GUARDS</text>
+    <text x="1694" y="1104" font-weight="700">Knock memory</text>
+    <text x="1864" y="1104" font-weight="700">3 s</text>
+    <text x="1910" y="1104">a mutual knock counts this long: s takes</text>
+    <text x="1910" y="1124">~2 s to pass −48 after the lamps meet</text>
+    <text x="1694" y="1154" font-weight="700">Join window</text>
+    <text x="1864" y="1154" font-weight="700">3 s</text>
+    <text x="1910" y="1154">T6: how recent this lamp's jolt must be</text>
+    <text x="1694" y="1184" font-weight="700">Settle</text>
+    <text x="1864" y="1184" font-weight="700">1 s</text>
+    <text x="1910" y="1184">jolts in the first 1 s of TOUCH are</text>
+    <text x="1910" y="1204">ignored (ring-down, magnets)</text>
+    <text x="1694" y="1234" font-weight="700">Partner agrees</text>
+    <text x="1864" y="1234" font-weight="700">1.5 s</text>
+    <text x="1910" y="1234">T9: the partner must report TOUCH/MERGE</text>
+    <text x="1694" y="1264" font-weight="700">Merge delay</text>
+    <text x="1864" y="1264" font-weight="700">3 s</text>
+    <text x="1910" y="1264">T10: time in TOUCH before MERGE</text>
+    <text x="1694" y="1294" font-weight="700">Re-touch lockout</text>
+    <text x="1864" y="1294" font-weight="700">1 s</text>
+    <text x="1910" y="1294">after leaving TOUCH/MERGE, jolts are</text>
+    <text x="1910" y="1314">used up: pulling apart isn't a new knock</text>
+    <text x="1694" y="1344" font-weight="700">Silence</text>
+    <text x="1864" y="1344" font-weight="700">6 s</text>
+    <text x="1910" y="1344">T1: no packet for this long</text>
+
+    <text x="1694" y="1392" font-size="16" font-weight="700" fill="#6b7280" letter-spacing="1.5">ACTIONS</text>
+    <text x="1694" y="1424"><tspan font-weight="700">Enter TOUCH:</tspan> the orb flashes. No buzz (2026-12-13).</text>
+    <text x="1694" y="1454"><tspan font-weight="700">Enter MERGE:</tspan> hers' orb crosses onto mine's screen (1.2 s).</text>
+    <text x="1694" y="1484"><tspan font-weight="700">Leave MERGE</tspan> by any rule: it plays back, home.</text>
+    <text x="1694" y="1510" fill="#6b7280">The status test screen shows the state instead of the orb.</text>
+  </g>
+
+  <!-- Footnote -->
+  <text x="40" y="1570" font-size="15" fill="#6b7280">* T8 (a jolt also ending TOUCH, not only MERGE) is an addition to the hand-drawn design, still to confirm. It can be switched off with kJoltEndsTouch in include/config.h.   T-numbers match the code, the telemetry and tools/fsm_report.py.</text>
+</svg>

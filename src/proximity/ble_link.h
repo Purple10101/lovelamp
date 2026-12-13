@@ -8,7 +8,8 @@ namespace ble {
 // Wire format of the manufacturer-specific advertisement data. Versioned:
 // receivers accept any version >= kAdvVersion whose payload is at least this
 // long, so newer firmware can append fields without breaking older lamps.
-// v2 (2026-12-10) appended fsmState. Both lamps must run v2 or newer.
+// v2 (2026-12-10) appended fsmState. v3 (2026-12-13) appended smoothedX10.
+// Both lamps must run v3 or newer.
 struct __attribute__((packed)) LampAdv {
   uint16_t company;    // 0xFFFF = Bluetooth SIG "internal/testing" ID
   uint8_t magic;       // 'L'
@@ -20,9 +21,11 @@ struct __attribute__((packed)) LampAdv {
   uint8_t bumpSeq;     // increments on every local bump
   uint16_t bumpAgeMs;  // ms since that bump, at the time this payload was set
   uint8_t fsmState;    // sender's proximity state (fsm::State), 0 = unknown
+  int16_t smoothedX10; // sender's smoothed signal, tenths of a dBm (kNoSmoothed = none)
 };
-static_assert(sizeof(LampAdv) == 17, "advert layout changed");  // + 3 flags + 2 AD header = 22 of 31 bytes
-constexpr uint8_t kAdvVersion = 2;
+static_assert(sizeof(LampAdv) == 19, "advert layout changed");  // + 3 flags + 2 AD header = 24 of 31 bytes
+constexpr uint8_t kAdvVersion = 3;
+constexpr int16_t kNoSmoothed = INT16_MIN;
 
 constexpr int8_t kNoRssi = -128;
 constexpr uint16_t kCompanyId = 0xFFFF;
@@ -39,6 +42,7 @@ struct PeerState {
   uint32_t bumpAtMs = 0;      // our-clock estimate of when the peer bumped
   bool bumpFresh = false;     // a new bumpSeq arrived since the last take
   uint8_t fsmState = 0;       // the peer's proximity state (fsm::State), 0 = unknown
+  int16_t smoothedX10 = kNoSmoothed;  // the peer's smoothed signal, tenths of a dBm
 };
 
 // Raw RSSI samples (how we hear the peer), oldest first.
@@ -51,7 +55,9 @@ void begin(uint8_t role, uint32_t colour);
 
 // Refreshes the advertisement payload. Call often; rate-limited internally,
 // except that a new bump or a new state is pushed straight away.
-void service(uint32_t nowMs, int8_t myHeardRssi, uint8_t bumpSeq, uint32_t lastBumpMs, uint8_t fsmState);
+// smoothedRssi is this lamp's smoothed signal (NAN = none).
+void service(uint32_t nowMs, int8_t myHeardRssi, float smoothedRssi, uint8_t bumpSeq, uint32_t lastBumpMs,
+             uint8_t fsmState);
 
 // Copies the peer state (and clears bumpFresh).
 PeerState takePeer();

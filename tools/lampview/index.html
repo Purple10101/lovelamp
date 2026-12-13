@@ -222,7 +222,7 @@ const COL = {
 // State
 // ---------------------------------------------------------------------------
 const lamps = {};  // id -> { latest, hist: [], disp, lastBumpG, events }
-let cfg = { cFar: -85, cTouch: -50, cRoomIn: -66, cRoomOut: -71, cCloseIn: -56, cCloseOut: -59,
+let cfg = { cFar: -85, cTouch: -50, cRoomIn: -66, cRoomOut: -71, cCloseIn: -48, cCloseOut: -59,
             cBumpG: 0.25, cMergeMs: 3000, cGap: 24, cSprite: 160, cOrbR: 38 };
 // Proximity states (src/proximity/fsm.h; numbers go over the air). Ordinal, so one ramp, dark to bright.
 const STATES = { 0: "UNKNOWN", 1: "ALONE", 2: "NEAR1", 3: "NEAR2", 4: "TOUCH", 5: "MERGE" };

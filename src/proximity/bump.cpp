@@ -27,6 +27,7 @@ bool Detector::poll(uint32_t nowMs) {
   baseline_ += (mag - baseline_) * (1.0f - expf(-dt / 0.5f));
 
   if (jolt > windowPeakG_) windowPeakG_ = jolt;
+  if (jolt > screenPeakG_) screenPeakG_ = jolt;
 
   // Report sub-threshold jolts too (one per knock, 150 ms after its peak) so
   // the thresholds can be tuned from the logs.

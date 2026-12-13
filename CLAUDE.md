@@ -20,4 +20,4 @@ Start with [README.md](README.md) (layout, commands) and [IDEAS.md](IDEAS.md) (d
 
 ## The state machine
 
-The spec is `docs/proximity-fsm.md`, and the transition IDs T1–T13 are the same in the spec, the diagram, the code, the telemetry and `tools/fsm_report.py`. After changing `src/proximity/fsm.*`, run the host tests. If behaviour changes, also update the spec and redraw the diagram (`docs/proximity-fsm.svg`, rendered to PNG with headless Chrome).
+The spec is `docs/proximity-fsm.md`, and the transition IDs T1–T13 are the same in the spec, the diagram, the code, the telemetry and `tools/fsm_report.py`. After changing `src/proximity/fsm.*`, run the host tests. If behaviour changes, also update the spec and redraw both diagrams (`docs/proximity-fsm.svg` and the detailed `docs/proximity-fsm-detailed.svg`, rendered to PNG with headless Chrome).

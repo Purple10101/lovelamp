@@ -51,6 +51,9 @@ const Estimate& Estimator::update(uint32_t nowMs, const ble::PeerState& peer) {
   const bool peerReportFresh = peer.everSeen && peerAgeMs < cfg::kPeerReportStaleMs &&
                                peer.heardRssi != ble::kNoRssi;
   est_.peerRssi = peerReportFresh ? peer.heardRssi : ble::kNoRssi;
+  est_.peerSmoothed = peer.everSeen && peerAgeMs < cfg::kPeerReportStaleMs && peer.smoothedX10 != ble::kNoSmoothed
+                          ? peer.smoothedX10 / 10.0f
+                          : NAN;
 
   // Average both directions when we have both, so the lamps agree.
   if (est_.myRssi != ble::kNoRssi && est_.peerRssi != ble::kNoRssi) {

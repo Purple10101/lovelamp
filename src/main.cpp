@@ -5,8 +5,9 @@
 //  - turns RSSI into a smoothed closeness value + zone (APART/NEARBY/ROOM/CLOSE)
 //  - runs the proximity state machine ALONE/NEAR1/NEAR2/TOUCH/MERGE
 //    (docs/proximity-fsm.md): TOUCH needs a mutual knock while close
-//  - draws the orb, which leans toward the partner, fuses with it on touch,
-//    and in MERGE hers' orb crosses onto mine's screen
+//  - draws a test screen (state, signal, accelerometer; STATUS_SCREEN=1, the
+//    default while tuning), or the orb, which leans toward the partner, fuses
+//    with it on touch, and in MERGE hers' orb crosses onto mine's screen
 //  - prints CSV over serial for calibrating the thresholds in config.h
 //  - sends JSON telemetry (serial '@' lines, plus UDP over Wi-Fi if configured)
 //    for the host viewer in tools/lampview
@@ -33,6 +34,7 @@
 #include "proximity/fsm.h"
 #include "proximity/proximity.h"
 #include "ui/orb_view.h"
+#include "ui/status_view.h"
 
 namespace {
 
@@ -40,6 +42,7 @@ prox::Estimator gProx;
 bump::Detector gBump;
 fsm::Machine gFsm;
 ui::OrbView gOrb;
+ui::StatusView gStatus;
 
 bool gDebug = true;
 uint32_t gLastProxMs = 0, gLastFrameMs = 0, gLastDebugMs = 0, gLastCsvMs = 0;
@@ -106,7 +109,8 @@ Json beginMsg(char* buf, size_t cap) {
 
 long ageOr(uint32_t now, uint32_t ms) { return ms == 0 ? -1 : long(now - ms); }
 
-void vibrate(uint8_t level, uint32_t ms) {
+// Unused since TOUCH stopped buzzing (2026-12-13); kept for message alerts (I-04).
+__attribute__((unused)) void vibrate(uint8_t level, uint32_t ms) {
   M5.Power.setVibration(level);
   gVibeOffMs = millis() + ms;
 }
@@ -136,7 +140,7 @@ void sendTelemetry(uint32_t now) {
   j.num("st", static_cast<int>(gFsm.state())).num("pst", gPeerFsmState).num("stms", ageOr(now, gFsm.enteredMs()));
   j.num("tid", gFsm.last().id);
   j.num("my", e.myRssi).num("peer", e.peerRssi).flt("comb", e.combined, 1).flt("smooth", e.smoothedRssi, 1);
-  j.flt("pps", e.packetsPerSec, 1);
+  j.flt("psm", e.peerSmoothed, 1).flt("pps", e.packetsPerSec, 1);
   // Bump / IMU
   j.flt("jolt", gBump.takeWindowPeakG(), 3).flt("base", gBump.baselineG(), 3);
   j.flt("ax", ax, 3).flt("ay", ay, 3).flt("az", az, 3).flt("gx", gx, 1).flt("gy", gy, 1).flt("gz", gz, 1);
@@ -194,6 +198,27 @@ void drawDebug(const prox::Estimate& e) {
   d.endWrite();
 }
 
+// The test screen (STATUS_SCREEN=1): state, signal and accelerometer as text.
+void drawStatus(uint32_t now) {
+  const prox::Estimate& e = gProx.get();
+  ui::StatusInputs in;
+  in.state = static_cast<uint8_t>(gFsm.state());
+  in.peerState = gPeerFsmState;
+  in.lastTid = gFsm.last().id;
+  in.inStateMs = now - gFsm.enteredMs();
+  in.peerPresent = e.peerPresent;
+  in.rssi = e.smoothedRssi;
+  in.peerSmoothed = e.peerSmoothed;
+  in.myRssi = e.myRssi;
+  in.peerRssi = e.peerRssi;
+  in.packetsPerSec = e.packetsPerSec;
+  M5.Imu.getAccel(&in.ax, &in.ay, &in.az);  // cached from the bump detector's last update
+  in.joltG = gBump.takeScreenPeakG();
+  in.lastBumpG = gBump.seq() == 0 ? 0.0f : gBump.lastPeakG();
+  in.bumpAgeMs = gBump.seq() == 0 ? UINT32_MAX : now - gBump.lastJoltMs();
+  gStatus.frame(now, in);
+}
+
 // Entry/exit actions of the proximity state machine.
 void onTransition(const fsm::Transition& tr, const prox::Estimate& e) {
   Serial.printf("# fsm %s -> %s (T%u) rssi=%.1f\n", fsm::name(tr.from), fsm::name(tr.to), (unsigned)tr.id, e.smoothedRssi);
@@ -206,10 +231,9 @@ void onTransition(const fsm::Transition& tr, const prox::Estimate& e) {
     net::send(buf, len);
   }
 
-  if (tr.to == fsm::State::Touch) {  // a confirmed touch: flash and buzz
+  if (tr.to == fsm::State::Touch) {  // a confirmed touch: flash (no buzz: the user's choice, 2026-12-13)
     gLastMutualMs = tr.atMs;
     gOrb.flash(true);
-    vibrate(180, 120);
     sendEvent("mutual");
   }
   if (tr.to == fsm::State::Merge) gOrb.setMerged(true);
@@ -263,7 +287,8 @@ void setup() {
   Serial.printf("# pairHash=%08lx  free heap=%u  largest block=%u\n", (unsigned long)ble::pairHash(),
                 ESP.getFreeHeap(), heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
 
-  gOrb.begin(DEVICE_ROLE);
+  if (cfg::kStatusScreen) gStatus.begin();
+  else gOrb.begin(DEVICE_ROLE);
   net::begin(DEVICE_ID);
   sendEvent("boot");
   Serial.println("t_ms,my_rssi,peer_rssi,combined,smoothed,closeness,zone,pkt_s");
@@ -274,7 +299,7 @@ void loop() {
   const uint32_t now = millis();
   pollSerialCommands();
 
-  if (M5.Touch.getDetail().wasClicked()) {
+  if (!cfg::kStatusScreen && M5.Touch.getDetail().wasClicked()) {
     gDebug = !gDebug;
     gLastDebugMs = 0;
   }
@@ -308,26 +333,36 @@ void loop() {
     in.nowMs = now;
     in.present = e.peerPresent;
     in.rssi = e.smoothedRssi;
+    in.peerRssi = std::isnan(e.peerSmoothed) ? -100.0f : e.peerSmoothed;
     in.localJoltMs = gBump.lastJoltMs();
     in.peerJoltMs = gPeerBumpMs;
     in.peerState = static_cast<fsm::State>(gPeerFsmState);
     if (gFsm.update(in)) onTransition(gFsm.last(), e);
 
-    ble::service(now, e.myRssi, gBump.seq(), gBump.lastJoltMs(), static_cast<uint8_t>(gFsm.state()));
+    ble::service(now, e.myRssi, e.peerPresent ? e.smoothedRssi : NAN, gBump.seq(), gBump.lastJoltMs(),
+                 static_cast<uint8_t>(gFsm.state()));
   } else {
     // Push a fresh advert straight away after a local bump.
-    ble::service(now, gProx.get().myRssi, gBump.seq(), gBump.lastJoltMs(), static_cast<uint8_t>(gFsm.state()));
-  }
-
-  if (now - gLastFrameMs >= cfg::kFrameMs) {
-    gLastFrameMs = now;
     const prox::Estimate& e = gProx.get();
-    gOrb.frame(now, {e.closeness, e.peerPresent, DEFAULT_COLOUR, gPeerColour});
+    ble::service(now, e.myRssi, e.peerPresent ? e.smoothedRssi : NAN, gBump.seq(), gBump.lastJoltMs(),
+                 static_cast<uint8_t>(gFsm.state()));
   }
 
-  if (now - gLastDebugMs >= 250) {
-    gLastDebugMs = now;
-    drawDebug(gProx.get());
+  if (cfg::kStatusScreen) {
+    if (now - gLastFrameMs >= cfg::kStatusFrameMs) {
+      gLastFrameMs = now;
+      drawStatus(now);
+    }
+  } else {
+    if (now - gLastFrameMs >= cfg::kFrameMs) {
+      gLastFrameMs = now;
+      const prox::Estimate& e = gProx.get();
+      gOrb.frame(now, {e.closeness, e.peerPresent, DEFAULT_COLOUR, gPeerColour});
+    }
+    if (now - gLastDebugMs >= 250) {
+      gLastDebugMs = now;
+      drawDebug(gProx.get());
+    }
   }
 
   const uint32_t telemetryMs = net::wifiUp() ? TELEMETRY_PERIOD_MS : TELEMETRY_SERIAL_PERIOD_MS;

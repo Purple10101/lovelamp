@@ -78,7 +78,7 @@
 
     <!-- T5 / T6 -->
     <text x="1105" y="185" fill="#6b7280" font-weight="700" font-size="14">T5 · T6</text>
-    <text x="1105" y="208">close (&gt; −56 dBm)</text>
+    <text x="1105" y="208">close (&gt; −48 dBm †)</text>
     <text x="1105" y="231">+ mutual knock</text>
     <text x="1105" y="254" fill="#6b7280" font-style="italic" font-size="15">or join the partner's TOUCH</text>
 
@@ -110,5 +110,6 @@
   </g>
 
   <!-- Footnote -->
-  <text x="40" y="862" font-size="15" fill="#6b7280">* T8 (a jolt also ending TOUCH) is an addition to the hand-drawn design, still to confirm.   Thresholds from the 2026-12-10 calibration on bare lamps; −66 / −71 dBm are placeholders.   Knocks are ignored for 1 s after leaving TOUCH or MERGE.</text>
+  <text x="40" y="848" font-size="15" fill="#6b7280">* T8 (a jolt also ending TOUCH) is an addition to the hand-drawn design, still to confirm.   −66 / −71 dBm are placeholders.   Knocks are ignored for 1 s after leaving TOUCH or MERGE.</text>
+  <text x="40" y="872" font-size="15" fill="#6b7280">† Or &gt; −51 dBm while the partner's own reading is &gt; −48 (the agreement zone).   A mutual knock is remembered for 3 s, so the slow smoothed signal can catch up after the lamps meet.</text>
 </svg>

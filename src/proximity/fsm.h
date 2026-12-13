@@ -22,6 +22,7 @@ struct Inputs {
   uint32_t nowMs = 0;
   bool present = false;       // a partner packet within the silence timeout
   float rssi = -100.0f;       // smoothed signal strength, dBm (meaningful when present)
+  float peerRssi = -100.0f;   // the partner's own smoothed signal, from its advert (-100 = unknown)
   uint32_t localJoltMs = 0;   // time of this lamp's latest jolt (0 = never)
   uint32_t peerJoltMs = 0;    // time of the partner's latest jolt, on OUR clock (0 = never)
   State peerState = State::Unknown;
@@ -39,8 +40,10 @@ struct Transition {
 struct Params {
   float roomIn, roomOut;    // NEAR1 <-> NEAR2, dBm
   float closeIn, closeOut;  // TOUCH guard / exit, dBm
+  float agreeDb;            // agreement zone: down to closeIn - agreeDb counts as close if the partner is above closeIn
   uint32_t knockMatchMs;    // both jolts within this of each other = mutual knock
-  uint32_t knockFreshMs;    // ...and the newer of the two no older than this
+  uint32_t knockFreshMs;    // ...and the newer of the two no older than this (the knock is remembered
+                            // this long, so the slow smoothed signal can catch up after contact)
   uint32_t joinWindowMs;    // T6: our jolt this recent lets us join the partner's TOUCH
   uint32_t settleMs;        // jolts this soon after entering TOUCH are ignored
   uint32_t lockoutMs;       // knocks ignored this long after leaving TOUCH/MERGE
@@ -78,6 +81,8 @@ class Machine {
   static void track(Jolt& j, uint32_t raw, uint32_t nowMs);
 
   void go(State to, uint8_t id, uint32_t nowMs);
+  // The signal guard for entering TOUCH (T5, T6), with the agreement zone.
+  bool closeEnough(const Inputs& in) const;
 
   Params p_;
   State state_ = State::Alone;

@@ -24,6 +24,12 @@ class Detector {
     windowPeakG_ = 0.0f;
     return p;
   }
+  // The same, for the status screen, which runs on its own clock.
+  float takeScreenPeakG() {
+    const float p = screenPeakG_;
+    screenPeakG_ = 0.0f;
+    return p;
+  }
 
   // A finished jolt worth logging (above kJoltLogThresholdG). Returns true once
   // per jolt and writes its peak; the caller decides where to report it.
@@ -45,6 +51,7 @@ class Detector {
   uint32_t logPeakMs_ = 0;
   float pendingLogG_ = 0.0f;
   float windowPeakG_ = 0.0f;
+  float screenPeakG_ = 0.0f;
 };
 
 }  // namespace bump

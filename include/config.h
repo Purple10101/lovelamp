@@ -48,9 +48,14 @@ constexpr float kRssiTouch = -50.0f;  // closeness 1: touching measured -51.4 / 
 
 // Zone thresholds with hysteresis (enter when above, leave when below).
 constexpr float kRoomEnter = -66.0f, kRoomExit = -71.0f;  // placeholders
-// CLOSE switches on between 5 cm (-54) and 30 cm (-60) and holds while touching.
-// RSSI can't separate touching from 5 cm (~3 dB, inside the noise): the IMU must.
-constexpr float kCloseEnter = -56.0f, kCloseExit = -59.0f;
+// Entering TOUCH needs the signal above -48 (2026-12-13: the user watched the
+// status screen and found -48 a good line for touching; it was -56). Leaving
+// needs it below -59 (unchanged, ~30 cm apart), so a touch isn't dropped by
+// noise; a jolt (T8/T12) catches a separation the signal is too slow to see.
+constexpr float kCloseEnter = -48.0f, kCloseExit = -59.0f;
+// Agreement zone: a reading down to kCloseEnter - this still counts as close
+// when the partner's own reading is above kCloseEnter (the lamps differ by 1-3 dB).
+constexpr float kCloseAgreeDb = 3.0f;
 
 // ---------------------------------------------------------------------------
 // Bump detection (IMU)
@@ -66,8 +71,10 @@ constexpr uint32_t kBumpMatchWindowMs = 500;  // both lamps' jolts must be this 
 // ---------------------------------------------------------------------------
 // Proximity state machine (docs/proximity-fsm.md). Times in ms.
 // ---------------------------------------------------------------------------
-constexpr uint32_t kKnockFreshMs = 1500;     // a knock this old no longer counts (allows for packet delay)
-constexpr uint32_t kJoinWindowMs = 1000;     // T6: join the partner's TOUCH if we jolted this recently
+// A knock is remembered this long. The smoothed signal takes ~2 s to climb
+// past close-in after the lamps meet, so a knock on contact must outlast that.
+constexpr uint32_t kKnockFreshMs = 3000;     // was 1500
+constexpr uint32_t kJoinWindowMs = 3000;     // T6: join the partner's TOUCH if we jolted this recently (was 1000)
 constexpr uint32_t kTouchSettleMs = 1000;    // ignore jolts this soon after entering TOUCH (ring-down, magnets)
 constexpr uint32_t kRetouchLockoutMs = 1000; // ignore knocks this long after leaving TOUCH/MERGE
 constexpr uint32_t kPeerAgreeMs = 1500;      // T9: the partner must confirm TOUCH within this
@@ -94,5 +101,14 @@ constexpr int kOrbSprite = 160;      // square sprite around the orb (internal R
 // Virtual gap between the two screens when the lamps touch (bezels + shell), px.
 constexpr float kBezelGapPx = 24.0f;
 constexpr uint32_t kFrameMs = 25;  // ~40 fps cap
+
+// Test screen: show the state, signal and accelerometer as text instead of
+// the orb, while the state machine is tuned (src/ui/status_view.h).
+// Build with -DSTATUS_SCREEN=0 to get the orb back.
+#ifndef STATUS_SCREEN
+#define STATUS_SCREEN 1
+#endif
+constexpr bool kStatusScreen = STATUS_SCREEN;
+constexpr uint32_t kStatusFrameMs = 100;  // 10 fps: the full-screen push takes ~30 ms
 
 }  // namespace cfg

@@ -2,6 +2,8 @@
 
 #include <NimBLEDevice.h>
 
+#include <cmath>
+
 #include "config.h"
 #include "secrets.h"
 
@@ -58,6 +60,7 @@ class ScanCallbacks : public NimBLEScanCallbacks {
     gPeer.b = a.b;
     gPeer.heardRssi = a.heardRssi;
     gPeer.fsmState = a.fsmState;
+    gPeer.smoothedX10 = a.smoothedX10;
     if (a.bumpSeq != gPeer.bumpSeq) {
       // First packet carrying a new bump: back-date it by the age the peer
       // reported. Repeats of the same payload are ignored, because their age
@@ -78,7 +81,7 @@ class ScanCallbacks : public NimBLEScanCallbacks {
 
 ScanCallbacks gScanCallbacks;
 
-void pushAdvert(int8_t heard, uint8_t bumpSeq, uint16_t bumpAge, uint8_t fsmState) {
+void pushAdvert(int8_t heard, int16_t smoothedX10, uint8_t bumpSeq, uint16_t bumpAge, uint8_t fsmState) {
   LampAdv a{};
   a.company = kCompanyId;
   a.magic = kMagic;
@@ -92,6 +95,7 @@ void pushAdvert(int8_t heard, uint8_t bumpSeq, uint16_t bumpAge, uint8_t fsmStat
   a.bumpSeq = bumpSeq;
   a.bumpAgeMs = bumpAge;
   a.fsmState = fsmState;
+  a.smoothedX10 = smoothedX10;
 
   NimBLEAdvertisementData data;
   data.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
@@ -120,7 +124,7 @@ void begin(uint8_t role, uint32_t colour) {
   gAdv->setConnectableMode(BLE_GAP_CONN_MODE_NON);
   gAdv->setMinInterval(cfg::kAdvIntervalUnits);
   gAdv->setMaxInterval(cfg::kAdvIntervalUnits + 16);
-  pushAdvert(kNoRssi, 0, 0xFFFF, 0);
+  pushAdvert(kNoRssi, kNoSmoothed, 0, 0xFFFF, 0);
   gAdv->start();
 
   NimBLEScan* scan = NimBLEDevice::getScan();
@@ -132,7 +136,8 @@ void begin(uint8_t role, uint32_t colour) {
   scan->start(0, false, true);
 }
 
-void service(uint32_t nowMs, int8_t myHeardRssi, uint8_t bumpSeq, uint32_t lastBumpMs, uint8_t fsmState) {
+void service(uint32_t nowMs, int8_t myHeardRssi, float smoothedRssi, uint8_t bumpSeq, uint32_t lastBumpMs,
+             uint8_t fsmState) {
   static uint8_t lastSeq = 0, lastState = 0;
   // Push immediately on a new bump or state change so the peer sees it with minimal delay.
   if (bumpSeq == lastSeq && fsmState == lastState && nowMs - gLastAdvRefreshMs < cfg::kAdvRefreshMs) return;
@@ -141,7 +146,10 @@ void service(uint32_t nowMs, int8_t myHeardRssi, uint8_t bumpSeq, uint32_t lastB
   gLastAdvRefreshMs = nowMs;
 
   const uint32_t age = bumpSeq == 0 ? 0xFFFF : nowMs - lastBumpMs;
-  pushAdvert(myHeardRssi, bumpSeq, age > 0xFFFF ? 0xFFFF : static_cast<uint16_t>(age), fsmState);
+  const int16_t sm = std::isnan(smoothedRssi) || smoothedRssi < -3000.0f || smoothedRssi > 3000.0f
+                         ? kNoSmoothed
+                         : static_cast<int16_t>(lroundf(smoothedRssi * 10.0f));
+  pushAdvert(myHeardRssi, sm, bumpSeq, age > 0xFFFF ? 0xFFFF : static_cast<uint16_t>(age), fsmState);
 }
 
 PeerState takePeer() {
