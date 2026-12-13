@@ -58,3 +58,22 @@ To try a variant, edit `PARAMS` and run it again.
 - Mine's stack is rotated 180 degrees, so both lamps touch on their speaker side. See IDEAS.md D-11 and D-12 for what this means for the firmware.
 - Stability: a lone half on its stand tips at about 16 degrees outward and 18 degrees forward or back.
 - Magnet polarity: the two lamps mirror each other. Fit each pair so it attracts across the seam, and between tip and stand.
+
+### Print files (`print/`)
+
+[`scripts/print_plate.py`](scripts/print_plate.py) generates these. Open the case design in Fusion and run `build_plate('Hers')` or `build_plate('Mine')`. It lays out the plate in a new, unsaved design and exports to `print/`.
+
+| File | Part | Orientation on the bed |
+|---|---|---|
+| `heart_case_v1_hers__shell.stl` | Shell, 74 x 130.6 x 25.3 mm | Front (screen) face down. The pocket opens upward. |
+| `heart_case_v1_hers__backplate.stl` | BackPlate, 74 x 130.6 x 3 mm | Inner face down. The countersinks face up. |
+| `heart_case_v1_hers__stand.stl` | Stand, 50 x 48.3 x 17 mm | Base down. |
+| `heart_case_v1_hers__plate.3mf` | All three, laid out together | 156 x 187 mm. Fits a 220 x 220 bed. |
+
+- **Supports:** none needed. The Shell's only overhangs are bridges: the outer LED-bar slot (about 37 mm), the power-button and Grove tunnels (10 to 13 mm), and the 6 mm tip-magnet holes. If your printer bridges poorly, add a support enforcer in the outer LED slot only.
+- **Not printed:** the magnets. They press into their pockets after printing.
+- **Hardware for one lamp:**
+  - 6 magnets, 6x3 mm discs.
+  - 2 M3 heat-set inserts for the Shell. Their holes are 4 mm wide and 5 mm deep.
+  - 4 countersunk M3 screws into the Core2 stack.
+  - 2 M3 screws into the inserts.
