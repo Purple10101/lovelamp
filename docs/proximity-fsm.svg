@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1860" height="890" viewBox="0 0 1860 890" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2b2f36"/>
+    </marker>
+    <marker id="arrowGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+    <linearGradient id="merge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FF4080"/>
+      <stop offset="1" stop-color="#40A0FF"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1860" height="890" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="40" y="52" font-size="28" font-weight="700" fill="#1f2328">Lovelamp proximity state machine</text>
+  <text x="40" y="80" font-size="17" fill="#6b7280">Draft v1, 2026-12-10. Both lamps run it and broadcast their state to stay in step. Spec: docs/proximity-fsm.md</text>
+
+  <!-- Superstate: partner heard -->
+  <rect x="470" y="105" width="1350" height="715" rx="26" fill="#f8fafc" stroke="#9aa3af" stroke-width="2" stroke-dasharray="10 8"/>
+  <text x="496" y="138" font-size="16" font-weight="700" fill="#6b7280" letter-spacing="1.5">PARTNER HEARD (a packet in the last 6 s)</text>
+
+  <g fill="none" stroke="#2b2f36" stroke-width="2.5">
+    <!-- Self-loop on ALONE -->
+    <path d="M 157 373 C 70 330, 70 470, 157 427" marker-end="url(#arrow)"/>
+    <!-- Forward arcs (top) -->
+    <path d="M 285 345 Q 405 210 525 345" marker-end="url(#arrow)"/>
+    <path d="M 635 345 Q 755 210 875 345" marker-end="url(#arrow)"/>
+    <path d="M 985 345 Q 1105 210 1225 345" marker-end="url(#arrow)"/>
+    <path d="M 1335 345 Q 1455 210 1575 345" marker-end="url(#arrow)"/>
+    <!-- Backward arcs (bottom) -->
+    <path d="M 875 455 Q 755 590 635 455" marker-end="url(#arrow)"/>
+    <path d="M 1225 455 Q 1105 590 985 455" marker-end="url(#arrow)"/>
+    <!-- MERGE back to NEAR2 -->
+    <path d="M 1630 478 L 1630 675 Q 1630 700 1605 700 L 955 700 Q 930 700 930 675 L 930 486" marker-end="url(#arrow)"/>
+  </g>
+  <!-- Silence: whole superstate back to ALONE -->
+  <path d="M 470 640 Q 262 640 258 488" fill="none" stroke="#6b7280" stroke-width="2.5" stroke-dasharray="9 6" marker-end="url(#arrowGrey)"/>
+
+  <!-- States -->
+  <g font-size="15" text-anchor="middle">
+    <circle cx="230" cy="400" r="78" fill="#eef0f3" stroke="#2b2f36" stroke-width="2.5"/>
+    <text x="230" y="386" fill="#6b7280">S1</text>
+    <text x="230" y="414" font-size="23" font-weight="700" fill="#1f2328">ALONE</text>
+
+    <circle cx="580" cy="400" r="78" fill="#eaf2fd" stroke="#2b2f36" stroke-width="2.5"/>
+    <text x="580" y="386" fill="#6b7280">S2</text>
+    <text x="580" y="414" font-size="23" font-weight="700" fill="#1f2328">NEAR1</text>
+
+    <circle cx="930" cy="400" r="78" fill="#d7e6fb" stroke="#2b2f36" stroke-width="2.5"/>
+    <text x="930" y="386" fill="#6b7280">S3</text>
+    <text x="930" y="414" font-size="23" font-weight="700" fill="#1f2328">NEAR2</text>
+
+    <circle cx="1280" cy="400" r="78" fill="#efe4fb" stroke="#2b2f36" stroke-width="2.5"/>
+    <text x="1280" y="386" fill="#6b7280">S4</text>
+    <text x="1280" y="414" font-size="23" font-weight="700" fill="#1f2328">TOUCH</text>
+
+    <circle cx="1630" cy="400" r="78" fill="url(#merge)" stroke="#2b2f36" stroke-width="2.5"/>
+    <text x="1630" y="386" fill="#ffffff">S5</text>
+    <text x="1630" y="414" font-size="23" font-weight="700" fill="#ffffff">MERGE</text>
+  </g>
+
+  <!-- Labels -->
+  <g font-size="17" text-anchor="middle" fill="#1f2328">
+    <!-- self-loop -->
+    <text x="95" y="318" fill="#6b7280" font-weight="700" font-size="14">(no change)</text>
+    <text x="95" y="340">no packets</text>
+
+    <!-- T2 -->
+    <text x="395" y="208" fill="#6b7280" font-weight="700" font-size="14">T2</text>
+    <text x="395" y="231">packet heard</text>
+
+    <!-- T3 -->
+    <text x="755" y="208" fill="#6b7280" font-weight="700" font-size="14">T3</text>
+    <text x="755" y="231">signal &gt; −66 dBm</text>
+
+    <!-- T5 / T6 -->
+    <text x="1105" y="185" fill="#6b7280" font-weight="700" font-size="14">T5 · T6</text>
+    <text x="1105" y="208">close (&gt; −56 dBm)</text>
+    <text x="1105" y="231">+ mutual knock</text>
+    <text x="1105" y="254" fill="#6b7280" font-style="italic" font-size="15">or join the partner's TOUCH</text>
+
+    <!-- T10 -->
+    <text x="1455" y="185" fill="#6b7280" font-weight="700" font-size="14">T10</text>
+    <text x="1455" y="208">3 s in TOUCH</text>
+    <text x="1455" y="231">+ partner in TOUCH/MERGE</text>
+    <text x="1455" y="254" fill="#6b7280" font-style="italic" font-size="15">entry: hers' orb crosses to mine</text>
+
+    <!-- T4 -->
+    <text x="755" y="560" fill="#6b7280" font-weight="700" font-size="14">T4</text>
+    <text x="755" y="583">signal &lt; −71 dBm</text>
+
+    <!-- T7-T9 -->
+    <text x="1105" y="560" fill="#6b7280" font-weight="700" font-size="14">T7 · T8* · T9</text>
+    <text x="1105" y="583">far (&lt; −59 dBm)</text>
+    <text x="1105" y="606">or a jolt after the 1 s settle*</text>
+    <text x="1105" y="629">or the partner disagrees</text>
+
+    <!-- T11-T13 -->
+    <text x="1280" y="730" fill="#6b7280" font-weight="700" font-size="14">T11 · T12 · T13</text>
+    <text x="1280" y="753">far (&lt; −59 dBm), or a jolt apart, or the partner left</text>
+    <text x="1280" y="776" fill="#6b7280" font-style="italic" font-size="15">exit: hers' orb returns home</text>
+
+    <!-- T1 -->
+    <text x="335" y="690" fill="#6b7280" font-weight="700" font-size="14">T1</text>
+    <text x="335" y="713">6 s of silence</text>
+    <text x="335" y="736" fill="#6b7280" font-size="15">from any state in the box</text>
+  </g>
+
+  <!-- Footnote -->
+  <text x="40" y="862" font-size="15" fill="#6b7280">* T8 (a jolt also ending TOUCH) is an addition to the hand-drawn design, still to confirm.   Thresholds from the 2026-12-10 calibration on bare lamps; −66 / −71 dBm are placeholders.   Knocks are ignored for 1 s after leaving TOUCH or MERGE.</text>
+</svg>

@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lampview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface-1: #191919;
+    --surface-2: #222222;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.10);
+    --series-1: #338ced; /* mine */
+    --series-2: #e76624; /* hers */
+    --series-3: #00a888; /* smoothed (agreed) */
+    --good: #0aac23;
+    --warning: #fbb315;
+    --critical: #dc3c3d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #0b0b0b; }  /* literal: the vars are scoped to .viz-root */
+  .viz-root {
+    color: var(--text-primary);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 14px 18px 40px; max-width: 1500px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0; }
+  h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: var(--text-primary); }
+  .muted { color: var(--text-secondary); }
+  .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .grid { display: grid; gap: 12px; }
+  button, input, select {
+    font: inherit; color: var(--text-primary); background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: rgba(255,255,255,0.3); }
+  button.on { background: #2b2b2b; border-color: var(--text-secondary); }
+  .spacer { flex: 1; }
+
+  /* --- Stage: the two screens --- */
+  .stage { display: flex; justify-content: center; align-items: flex-start; padding: 18px 0 6px; }
+  .lamp-slot { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .bezel { background: #2a2a2a; padding: 14px; border-radius: 14px; position: relative; }
+  .bezel canvas { display: block; width: 480px; height: 360px; background: #000; border-radius: 2px; }
+  .seam { width: 2px; align-self: stretch; margin-top: 0; background: linear-gradient(transparent, #555 15%, #555 85%, transparent); }
+  .waiting {
+    position: absolute; inset: 14px; display: flex; align-items: center; justify-content: center;
+    color: var(--text-secondary); background: #000; font-size: 13px; text-align: center; padding: 20px;
+  }
+  .slot-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .pills { display: flex; gap: 6px; }
+  .pill { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
+  .pill.live { color: var(--text-primary); border-color: rgba(255,255,255,0.3); }
+  .pill .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; background: #555; vertical-align: 1px; }
+  .pill.live .dot { background: var(--good); }
+
+  /* --- Proximity summary --- */
+  .summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stat .label { color: var(--text-secondary); font-size: 12px; }
+  .stat .value { font-size: 26px; font-weight: 600; line-height: 1.2; }
+  .stat .sub { color: var(--text-secondary); font-size: 12px; }
+  .zone { display: inline-flex; align-items: center; gap: 6px; font-size: 20px; font-weight: 600; }
+  .state-row { display: flex; flex-direction: column; gap: 4px; }
+  .state { display: flex; align-items: baseline; gap: 8px; }
+  .state b { font-size: 20px; }
+  .state .chip { font-size: 11px; padding: 0 6px; border-radius: 4px; color: #0b0b0b; font-weight: 700; }
+  .zone-row { display: flex; gap: 14px; flex-wrap: wrap; }
+  .meter { position: relative; height: 10px; background: var(--surface-2); border-radius: 5px; margin: 6px 0 2px; }
+  .meter .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
+  .meter .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text-secondary); }
+  .shotbtn { font-size: 12px; padding: 1px 8px; }
+  .geomwarn { display: none; max-width: 508px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--warning); }
+  .geomwarn.show { display: block; }
+  .real { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .real[hidden] { display: none; }
+  .real img { display: block; width: 480px; background: #000; image-rendering: pixelated; }
+  @media (max-width: 1150px) { .real img { width: 320px; } }
+  .banner { display: none; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
+  .banner.show { display: block; }
+  .banner.mutual { background: #10331a; border: 1px solid var(--good); }
+
+  /* --- Charts --- */
+  .chart-card { position: relative; }
+  .chart-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-secondary); font-size: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 2px; display: inline-block; border-radius: 1px; }
+  canvas.chart { width: 100%; height: 230px; display: block; }
+  .tooltip {
+    position: absolute; pointer-events: none; background: #0b0b0b; border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 8px; font-size: 12px; display: none; z-index: 5; white-space: nowrap;
+  }
+  .tooltip .row { display: flex; align-items: center; gap: 6px; }
+
+  /* --- Tables / log --- */
+  .lower { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr); }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 2px 0; vertical-align: top; }
+  td:first-child { color: var(--text-secondary); padding-right: 10px; width: 46%; }
+  tr.group td { color: var(--text-primary); font-weight: 600; padding-top: 10px; }
+  .log { height: 520px; overflow-y: auto; font-size: 12px; }
+  .log div { padding: 2px 0; border-bottom: 1px solid #222; display: flex; gap: 8px; }
+  .log .t { color: var(--text-secondary); flex: none; }
+  .log .who { flex: none; width: 42px; }
+  .log .mark { color: var(--warning); }
+  .log .mutual { color: var(--good); font-weight: 600; }
+  .log .fsm { color: var(--text-primary); font-weight: 600; }
+  @media (max-width: 1150px) {
+    .bezel canvas { width: 320px; height: 240px; }
+    .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lower { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <h1>Lampview</h1>
+    <span class="muted" id="logpath"></span>
+    <span class="spacer"></span>
+    <label class="muted">Window
+      <select id="win">
+        <option value="30">30 s</option>
+        <option value="60" selected>1 min</option>
+        <option value="300">5 min</option>
+      </select>
+    </label>
+    <button id="pause">Pause charts</button>
+  </header>
+
+  <div class="card" style="margin-bottom:12px">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <strong>Mark position</strong>
+      <span class="muted">labels the log so each test position can be analysed later:</span>
+      <span id="quickmarks" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+      <input id="marktext" placeholder="custom label" size="14">
+      <button id="markbtn">Mark</button>
+      <span class="muted" id="lastmark"></span>
+    </div>
+  </div>
+
+  <div class="stage" id="stage"></div>
+
+  <div class="banner mutual" id="mutualBanner"></div>
+
+  <div class="grid summary" style="margin:12px 0">
+    <div class="card stat">
+      <div class="label">State machine (each lamp's own state; they should agree)</div>
+      <div class="state-row" id="states"></div>
+    </div>
+    <div class="card stat">
+      <div class="label">Closeness, 0 = apart, 1 = touching</div>
+      <div id="closeness"></div>
+    </div>
+    <div class="card stat">
+      <div class="label">Smoothed signal strength (both lamps should agree)</div>
+      <div class="value mono" id="smoothVal">–</div>
+      <div class="sub" id="smoothSub"></div>
+    </div>
+    <div class="card stat">
+      <div class="label">Bluetooth packets received per second</div>
+      <div class="value mono" id="ppsVal">–</div>
+      <div class="sub">from the partner lamp; about 6–10 is healthy</div>
+    </div>
+  </div>
+
+  <div class="grid" style="grid-template-columns:1fr;margin-bottom:12px">
+    <div class="card chart-card" id="rssiCard">
+      <div class="chart-head">
+        <h2>Signal strength between the lamps (dBm, higher = closer)</h2>
+        <div class="legend" id="rssiLegend"></div>
+      </div>
+      <canvas class="chart" id="rssiChart"></canvas>
+      <div class="tooltip" id="rssiTip"></div>
+    </div>
+    <div class="card chart-card" id="joltCard">
+      <div class="chart-head">
+        <h2>Jolt (g above the resting baseline, peak per 100 ms)</h2>
+        <div class="legend" id="joltLegend"></div>
+      </div>
+      <canvas class="chart" id="joltChart" style="height:170px"></canvas>
+      <div class="tooltip" id="joltTip"></div>
+    </div>
+  </div>
+
+  <div class="grid lower">
+    <div class="card"><h2 id="tblTitle0">hers</h2><table class="mono" id="tbl0"></table></div>
+    <div class="card"><h2 id="tblTitle1">mine</h2><table class="mono" id="tbl1"></table></div>
+    <div class="card"><h2>Events</h2><div class="log mono" id="log"></div></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// Constants mirroring the firmware (overridden by the lamps' cfg fields)
+// ---------------------------------------------------------------------------
+const SCREEN_W = 320, SCREEN_H = 240;
+const SLOTS = [  // role 0 (hers) on the LEFT, role 1 (mine) on the RIGHT (D-06)
+  { role: 0, id: "hers", series: "--series-2" },
+  { role: 1, id: "mine", series: "--series-1" },
+];
+const QUICK_MARKS = ["touching", "5cm", "30cm", "1m", "max cable", "knock"];
+const HIST_MS = 10 * 60 * 1000;
+
+const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+const COL = {
+  mine: css("--series-1"), hers: css("--series-2"), smooth: css("--series-3"),
+  grid: css("--grid"), axis: css("--axis"), text: css("--text-secondary"), ink: css("--text-primary"),
+  good: css("--good"), warn: css("--warning"),
+};
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+const lamps = {};  // id -> { latest, hist: [], disp, lastBumpG, events }
+let cfg = { cFar: -85, cTouch: -50, cRoomIn: -66, cRoomOut: -71, cCloseIn: -56, cCloseOut: -59,
+            cBumpG: 0.25, cMergeMs: 3000, cGap: 24, cSprite: 160, cOrbR: 38 };
+// Proximity states (src/proximity/fsm.h; numbers go over the air). Ordinal, so one ramp, dark to bright.
+const STATES = { 0: "UNKNOWN", 1: "ALONE", 2: "NEAR1", 3: "NEAR2", 4: "TOUCH", 5: "MERGE" };
+const STATE_COL = { 0: "#3a3a3a", 1: "#4a4a4a", 2: "#1d5c8f", 3: "#2f86d0", 4: "#b48cf0", 5: "#ff6fa8" };
+const stName = (n) => STATES[n] || "?";
+let links = {}, linkNow = Date.now(), clockSkew = 0;
+const marks = [];   // {t, label}
+const mutuals = []; // {t, id}
+let paused = false, pausedAt = 0;
+
+function lamp(id) {
+  if (!lamps[id]) lamps[id] = { latest: null, hist: [], disp: null, lastBumpG: 0, bumps: [] };
+  return lamps[id];
+}
+
+// ---------------------------------------------------------------------------
+// Stage: redraw each screen from the orb state the lamp actually rendered
+// ---------------------------------------------------------------------------
+const stage = document.getElementById("stage");
+const screens = {};
+SLOTS.forEach((s, i) => {
+  if (i === 1) {
+    const seam = document.createElement("div");
+    seam.className = "seam";
+    seam.title = "the seam where the lamps touch";
+    stage.appendChild(seam);
+  }
+  const slot = document.createElement("div");
+  slot.className = "lamp-slot";
+  slot.innerHTML = `
+    <div class="bezel"><canvas width="${SCREEN_W}" height="${SCREEN_H}"></canvas>
+      <div class="waiting">Waiting for <b>&nbsp;${s.id}&nbsp;</b>: plug it in over USB or put it on Wi-Fi</div></div>
+    <div class="slot-title"><span class="swatch" style="background:var(${s.series})"></span>${s.id}
+      <span class="muted" style="font-weight:400">(${s.role === 0 ? "left" : "right"})</span></div>
+    <div class="pills"><span class="pill" data-k="usb"><span class="dot"></span>USB</span>
+      <span class="pill" data-k="wifi"><span class="dot"></span>Wi-Fi</span>
+      <button class="shotbtn" title="Reads the lamp's actual screen pixels over USB (about 3 s)">Capture real screen</button></div>
+    <div class="geomwarn"></div>
+    <div class="real" hidden>
+      <div class="muted real-cap"></div>
+      <div class="bezel"><img alt="actual screen of ${s.id}"></div>
+    </div>`;
+  stage.appendChild(slot);
+  const canvas = slot.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  screens[s.id] = { canvas, ctx, img: ctx.createImageData(SCREEN_W, SCREEN_H),
+                    waiting: slot.querySelector(".waiting"), pills: slot.querySelectorAll(".pill"), role: s.role,
+                    geomwarn: slot.querySelector(".geomwarn"), real: slot.querySelector(".real"),
+                    realImg: slot.querySelector(".real img"), realCap: slot.querySelector(".real-cap"),
+                    shotBtn: slot.querySelector(".shotbtn") };
+  screens[s.id].shotBtn.onclick = () => requestShot(s.id);
+  // Bezel gap on the device is virtual pixels between the two screens' edges.
+  if (i === 0) slot.style.marginRight = "4px";
+  else slot.style.marginLeft = "4px";
+});
+
+const hexRgb = (h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+const clamp01 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
+
+// Same maths as OrbView::render in src/ui/orb_view.cpp.
+function renderScreen(scr, L) {
+  const m = L.latest, d = L.disp;
+  const data = scr.img.data;
+  data.fill(0);
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  const s = cfg.cSprite | 0;
+  const cx = d.cx, cy = d.cy, radius = d.r;
+  // The sprite follows my orb but stays on screen (as in OrbView::render).
+  const sx = Math.min(Math.max(Math.round(cx) - (s >> 1), 0), SCREEN_W - s), sy = Math.round(cy) - (s >> 1);
+  const dir = m.odir;
+  const edgeX = dir > 0 ? SCREEN_W : 0;
+  const pcx = d.pcx, pcy = cy;
+  const pr = radius * d.pres;
+  const r2 = radius * radius, pr2 = pr * pr;
+  const [mr, mg, mb] = hexRgb(m.col), [qr, qg, qb] = hexRgb(m.pcol);
+  const bright = d.bright, white = d.white;
+  for (let y = 0; y < s; y++) {
+    const Y = sy + y;
+    if (Y < 0 || Y >= SCREEN_H) continue;
+    const py = Y + 0.5, dy1 = py - cy, dy2 = py - pcy;
+    for (let x = 0; x < s; x++) {
+      const X = sx + x;
+      if (X < 0 || X >= SCREEN_W) continue;
+      const px = X + 0.5, dx1 = px - cx, dx2 = px - pcx;
+      const f1 = r2 / (dx1 * dx1 + dy1 * dy1 + 1);
+      const f2 = pr2 > 0 ? pr2 / (dx2 * dx2 + dy2 * dy2 + 1) : 0;
+      const f = f1 + f2;
+      let i = clamp01((f - 0.22) / 0.78);
+      i = i * i;
+      if (f > 1) i = Math.min(1, 0.85 + 0.15 * clamp01((f - 1) * 0.5));
+      i *= bright;
+      const w = f2 / (f + 1e-6);
+      let r = (mr + (qr - mr) * w) * i, g = (mg + (qg - mg) * w) * i, b = (mb + (qb - mb) * w) * i;
+      if (white > 0) { const wi = white * i; r += (255 - r) * wi; g += (255 - g) * wi; b += (255 - b) * wi; }
+      const o = (Y * SCREEN_W + X) * 4;
+      data[o] = r & 0xF8; data[o + 1] = g & 0xFC; data[o + 2] = b & 0xF8;  // RGB565, like the panel
+    }
+  }
+  scr.ctx.putImageData(scr.img, 0, 0);
+
+  // Debug overlay, as drawDebug() in src/main.cpp draws it.
+  if (m.dbg) {
+    const c = scr.ctx;
+    c.fillStyle = "#000"; c.fillRect(0, 0, SCREEN_W, 36);
+    c.fillStyle = "#7b7d7b"; c.font = "8px ui-monospace, Consolas, monospace"; c.textBaseline = "top";
+    const p4 = (v) => String(v).padStart(4);
+    c.fillText(`${m.id}  ${stName(m.st).padEnd(5)} peer:${stName(m.pst).padEnd(5)} close:${m.close.toFixed(2)}  pkt/s:${m.pps.toFixed(1)}`, 4, 4);
+    const sm = m.smooth == null ? "  null" : m.smooth.toFixed(1).padStart(6);
+    c.fillText(`me:${p4(m.my)}  peer:${p4(m.peer)}  smooth:${sm}  jolt:${L.lastBumpG.toFixed(2)}g`, 4, 18);
+  }
+}
+
+function easeDisplay(L, dt) {
+  const m = L.latest;
+  // Older firmware didn't send the partner's centre: mirror it across the seam.
+  const edgeX = m.odir > 0 ? SCREEN_W : 0;
+  const pcx = m.opcx != null ? m.opcx : edgeX + m.odir * (cfg.cGap + Math.abs(edgeX - m.ocx));
+  const target = { cx: m.ocx, pcx, cy: m.ocy, r: m.orad, bright: m.obri, white: m.owht, pres: m.opres };
+  if (!L.disp) { L.disp = { ...target }; return; }
+  const k = 1 - Math.exp(-dt / 0.06);  // telemetry is 10 Hz; ease between samples
+  for (const key in target) {
+    // Flashes are short: follow those immediately so they're not smoothed away.
+    if (key === "white" && target.white > L.disp.white) { L.disp.white = target.white; continue; }
+    L.disp[key] += (target[key] - L.disp[key]) * k;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Charts: a small canvas line chart with crosshair + tooltip
+// ---------------------------------------------------------------------------
+class LineChart {
+  constructor(canvas, tip, opts) {
+    this.c = canvas; this.tip = tip; this.o = opts; this.hoverX = null;
+    canvas.addEventListener("mousemove", (e) => { this.hoverX = e.offsetX; });
+    canvas.addEventListener("mouseleave", () => { this.hoverX = null; this.tip.style.display = "none"; });
+  }
+  draw(now, winMs) {
+    const c = this.c, dpr = window.devicePixelRatio || 1;
+    const W = c.clientWidth, H = c.clientHeight;
+    if (c.width !== W * dpr || c.height !== H * dpr) { c.width = W * dpr; c.height = H * dpr; }
+    const g = c.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const o = this.o, bands = o.bands ? o.bands() : [], bandH = 9;
+    const padL = 44, padR = 118, padT = 14 + bands.length * (bandH + 3), padB = 22;
+    const pw = W - padL - padR, ph = H - padT - padB;
+    const t0 = now - winMs;
+    const X = (t) => padL + ((t - t0) / winMs) * pw;
+    const Y = (v) => padT + (1 - (Math.min(o.yMax, Math.max(o.yMin, v)) - o.yMin) / (o.yMax - o.yMin)) * ph;
+    g.font = "11px system-ui, 'Segoe UI', sans-serif";
+    g.textBaseline = "middle";
+
+    // Grid + y ticks
+    g.strokeStyle = COL.grid; g.lineWidth = 1; g.fillStyle = COL.text; g.textAlign = "right";
+    for (let v = o.yMin; v <= o.yMax + 1e-9; v += o.yStep) {
+      const y = Math.round(Y(v)) + 0.5;
+      g.beginPath(); g.moveTo(padL, y); g.lineTo(padL + pw, y); g.stroke();
+      g.fillText(o.fmtY(v), padL - 6, y);
+    }
+    // x ticks: seconds ago
+    g.textAlign = "center"; g.textBaseline = "top";
+    const step = winMs <= 30000 ? 5000 : winMs <= 60000 ? 10000 : 60000;
+    for (let a = 0; a <= winMs; a += step) {
+      const x = X(now - a);
+      g.fillText(a === 0 ? "now" : `-${a / 1000}s`, x, padT + ph + 6);
+    }
+    g.strokeStyle = COL.axis;
+    g.beginPath(); g.moveTo(padL, padT + ph + 0.5); g.lineTo(padL + pw, padT + ph + 0.5); g.stroke();
+
+    // Reference lines (thresholds), labelled at the right
+    g.textAlign = "left"; g.textBaseline = "middle";
+    for (const r of o.refs()) {
+      const y = Math.round(Y(r.y)) + 0.5;
+      g.strokeStyle = r.strong ? "#8a8a8a" : "#5a5a5a"; g.setLineDash(r.strong ? [6, 4] : [2, 4]);
+      g.beginPath(); g.moveTo(padL, y); g.lineTo(padL + pw, y); g.stroke();
+      g.setLineDash([]);
+      if (r.label) { g.fillStyle = COL.text; g.fillText(r.label, padL + 6, y - 7); }
+    }
+
+    // State bands: one strip per lamp, coloured by its state machine state.
+    bands.forEach((b, i) => {
+      const y = 6 + i * (bandH + 3);
+      g.fillStyle = COL[b.id]; g.fillRect(padL - 12, y + 1, 6, bandH - 2);
+      let prev = null;
+      for (const [t, st] of b.points) {
+        if (prev && prev[0] < now && t > t0) {
+          const xa = X(Math.max(prev[0], t0)), xb = X(Math.min(t, now));
+          g.fillStyle = t - prev[0] > 1500 ? "#222" : STATE_COL[prev[1]] || "#333";
+          g.fillRect(xa, y, Math.max(1, xb - xa + 0.5), bandH);
+        }
+        prev = [t, st];
+      }
+      if (prev && now - prev[0] < 1500) {
+        g.fillStyle = STATE_COL[prev[1]] || "#333";
+        g.fillRect(X(Math.max(prev[0], t0)), y, X(now) - X(Math.max(prev[0], t0)), bandH);
+        g.fillStyle = COL.ink; g.textAlign = "left"; g.textBaseline = "middle";
+        g.fillText(stName(prev[1]), padL + pw + 6, y + bandH / 2);
+      }
+    });
+
+    // Vertical markers: position marks, confirmed touches, per-lamp bumps
+    g.textBaseline = "top";
+    for (const mk of marks) {
+      if (mk.t < t0) continue;
+      const x = Math.round(X(mk.t)) + 0.5;
+      g.strokeStyle = COL.warn; g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ph); g.stroke(); g.setLineDash([]);
+      g.fillStyle = COL.warn; g.textAlign = "left"; g.fillText(mk.label, x + 3, padT);
+    }
+    for (const mu of mutuals) {
+      if (mu.t < t0) continue;
+      const x = Math.round(X(mu.t)) + 0.5;
+      g.strokeStyle = COL.good; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ph); g.stroke(); g.lineWidth = 1;
+      g.fillStyle = COL.good; g.textAlign = "left"; g.fillText("TOUCH", x + 3, padT + 12);
+    }
+    for (const s of SLOTS) {
+      const L = lamps[s.id]; if (!L) continue;
+      for (const b of L.bumps) {
+        if (b.t < t0) continue;
+        const x = X(b.t);
+        g.fillStyle = COL[s.id];
+        g.beginPath(); g.moveTo(x - 5, padT + ph); g.lineTo(x + 5, padT + ph); g.lineTo(x, padT + ph - 8); g.fill();
+      }
+    }
+
+    // Series
+    const series = o.series();
+    const hover = this.hoverX != null && this.hoverX >= padL && this.hoverX <= padL + pw
+      ? t0 + ((this.hoverX - padL) / pw) * winMs : null;
+    const tipRows = [], endLabels = [];
+    for (const s of series) {
+      const pts = s.points.filter((p) => p[0] >= t0 - 1000 && p[1] != null);
+      g.strokeStyle = s.color; g.lineWidth = 2; g.lineJoin = "round"; g.lineCap = "round";
+      g.beginPath();
+      let prevT = null;
+      for (const [t, v] of pts) {
+        const x = X(t), y = Y(v);
+        if (prevT == null || t - prevT > 1500) g.moveTo(x, y); else g.lineTo(x, y);  // gap = lost link
+        prevT = t;
+      }
+      g.stroke();
+      // Direct label at the line's end (<= 4 series)
+      const last = pts[pts.length - 1];
+      if (last && now - last[0] < 3000) {
+        g.beginPath(); g.arc(X(last[0]), Y(last[1]), 3, 0, Math.PI * 2); g.fillStyle = s.color; g.fill();
+        endLabels.push({ y: Y(last[1]), text: `${s.short} ${o.fmtV(last[1])}`, color: s.color });
+      }
+      if (hover != null) {
+        let best = null;
+        for (const p of pts) if (!best || Math.abs(p[0] - hover) < Math.abs(best[0] - hover)) best = p;
+        if (best && Math.abs(best[0] - hover) < 1000) tipRows.push([s, best]);
+      }
+    }
+
+    // End labels: sorted by height and pushed apart so they never overlap.
+    endLabels.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < endLabels.length; i++) endLabels[i].y = Math.max(endLabels[i].y, endLabels[i - 1].y + 13);
+    const overflow = endLabels.length ? endLabels[endLabels.length - 1].y - (padT + ph) : 0;
+    if (overflow > 0) endLabels.forEach((l) => { l.y -= overflow; });
+    g.textAlign = "left"; g.textBaseline = "middle";
+    for (const l of endLabels) {
+      g.fillStyle = l.color; g.fillRect(padL + pw + 6, l.y - 1, 8, 2);
+      g.fillStyle = COL.ink; g.fillText(l.text, padL + pw + 18, l.y);
+    }
+
+    // Crosshair + tooltip
+    if (hover != null) {
+      const x = Math.round(X(hover)) + 0.5;
+      g.strokeStyle = "#777"; g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ph); g.stroke();
+      for (const [s, p] of tipRows) {
+        g.beginPath(); g.arc(X(p[0]), Y(p[1]), 4, 0, Math.PI * 2);
+        g.fillStyle = s.color; g.fill(); g.strokeStyle = css("--surface-1"); g.lineWidth = 2; g.stroke(); g.lineWidth = 1;
+      }
+      const ago = ((now - hover) / 1000).toFixed(1);
+      const stRows = bands.map((b) => {
+        let cur = null;
+        for (const p of b.points) { if (p[0] <= hover) cur = p; else break; }
+        return cur ? `<div class="row"><span class="swatch" style="background:${COL[b.id]};width:8px;height:8px"></span>${b.id}: <b>${stName(cur[1])}</b></div>` : "";
+      }).join("");
+      this.tip.innerHTML = `<div class="muted">${ago} s ago</div>` + stRows + tipRows.map(([s, p]) =>
+        `<div class="row"><span class="swatch" style="background:${s.color};width:10px;height:3px"></span>${s.label}: <b>${o.fmtV(p[1])}</b></div>`).join("");
+      this.tip.style.display = "block";
+      const box = this.c.getBoundingClientRect(), card = this.c.parentElement.getBoundingClientRect();
+      let left = box.left - card.left + this.hoverX + 14;
+      if (left + 220 > card.width) left -= 240;
+      this.tip.style.left = left + "px";
+      this.tip.style.top = (box.top - card.top + 10) + "px";
+    }
+  }
+}
+
+function legend(el, items) {
+  el.innerHTML = items.map((i) => `<span><i style="background:${i.color}"></i>${i.label}</span>`).join("") +
+    `<span><i style="background:#8a8a8a;height:0;border-top:2px dashed #8a8a8a"></i>threshold</span>`;
+}
+
+const histPts = (id, key) => (lamps[id] ? lamps[id].hist.map((h) => [h.t, h[key]]) : []);
+
+const rssiChart = new LineChart(document.getElementById("rssiChart"), document.getElementById("rssiTip"), {
+  yMin: -100, yMax: -30, yStep: 10, fmtY: (v) => v, fmtV: (v) => `${Math.round(v)} dBm`,
+  bands: () => SLOTS.filter((s) => lamps[s.id] && lamps[s.id].hist.length)
+    .map((s) => ({ id: s.id, points: lamps[s.id].hist.filter((h) => h.st != null).map((h) => [h.t, h.st]) })),
+  refs: () => [
+    { y: cfg.cCloseIn, label: `close in ${cfg.cCloseIn}`, strong: true },
+    { y: cfg.cCloseOut, label: `close out ${cfg.cCloseOut}` },
+    { y: cfg.cRoomIn, label: `room in ${cfg.cRoomIn}`, strong: true },
+    { y: cfg.cRoomOut, label: `room out ${cfg.cRoomOut}` },
+  ],
+  series: () => {
+    const agreed = lamps.mine && lamps.mine.hist.length ? "mine" : "hers";
+    return [
+      { label: "mine hears hers", short: "mine", color: COL.mine, points: histPts("mine", "my") },
+      { label: "hers hears mine", short: "hers", color: COL.hers, points: histPts("hers", "my"), nudge: 10 },
+      { label: "smoothed (agreed)", short: "smooth", color: COL.smooth, points: histPts(agreed, "smooth"), nudge: -10 },
+    ];
+  },
+});
+legend(document.getElementById("rssiLegend"), [
+  { label: "mine hears hers (raw median)", color: COL.mine },
+  { label: "hers hears mine (raw median)", color: COL.hers },
+  { label: "smoothed: drives the state machine + orb", color: COL.smooth },
+]);
+
+const joltChart = new LineChart(document.getElementById("joltChart"), document.getElementById("joltTip"), {
+  yMin: 0, yMax: 2, yStep: 0.5, fmtY: (v) => v.toFixed(1), fmtV: (v) => `${v.toFixed(2)} g`,
+  refs: () => [{ y: cfg.cBumpG, label: `bump ≥ ${cfg.cBumpG} g`, strong: true }],
+  series: () => [
+    { label: "mine jolt", short: "mine", color: COL.mine, points: histPts("mine", "jolt") },
+    { label: "hers jolt", short: "hers", color: COL.hers, points: histPts("hers", "jolt"), nudge: 10 },
+  ],
+});
+legend(document.getElementById("joltLegend"), [
+  { label: "mine", color: COL.mine }, { label: "hers", color: COL.hers },
+]);
+
+// ---------------------------------------------------------------------------
+// Summary, tables, log
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+const fmtAge = (ms) => ms < 0 ? "never" : ms < 1000 ? `${ms} ms ago` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s ago` : `${Math.round(ms / 60000)} min ago`;
+const rssiTxt = (v) => v === -128 || v == null ? "none" : `${v} dBm`;
+
+function renderSummary() {
+  const z = [], cl = [];
+  const fmtDur = (ms) => ms < 0 ? "" : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`;
+  let smooth = [], pps = [];
+  for (const s of SLOTS) {
+    const L = lamps[s.id], m = L && L.latest;
+    const sw = `<span class="swatch" style="background:${COL[s.id]}"></span>`;
+    if (!m) { z.push(`<div class="state muted">${sw}–</div>`); continue; }
+    if (m.st == null) z.push(`<div class="state">${sw}<b>${m.zone}</b><span class="muted">old firmware: no state machine</span></div>`);
+    else z.push(`<div class="state">${sw}<span class="chip" style="background:${STATE_COL[m.st]}">S${m.st}</span><b>${stName(m.st)}</b>
+      <span class="muted mono">${fmtDur(m.stms)}${m.tid ? ` · via T${m.tid}` : ""}</span></div>`);
+    cl.push(`<div class="mono" style="display:flex;justify-content:space-between"><span>${sw} ${s.id}</span><span>${m.close.toFixed(2)}</span></div>
+      <div class="meter"><div class="fill" style="width:${m.close * 100}%;background:${COL[s.id]}"></div></div>`);
+    if (m.smooth != null && m.present) smooth.push(`${s.id} ${m.smooth.toFixed(1)}`);
+    pps.push(`${m.pps.toFixed(1)}`);
+  }
+  $("states").innerHTML = z.join("");
+  $("closeness").innerHTML = cl.join("") + `<div class="sub">drives the orb's lean; 1 = touching signal (${cfg.cTouch} dBm)</div>`;
+  $("smoothVal").textContent = smooth.length ? smooth.map((s) => s.split(" ")[1]).join(" / ") : "–";
+  $("smoothSub").textContent = smooth.length ? smooth.join("  ·  ") + " dBm" : "no partner heard";
+  $("ppsVal").textContent = pps.length ? pps.join(" / ") : "–";
+}
+
+function renderTable(slotIdx) {
+  const s = SLOTS[slotIdx], L = lamps[s.id], m = L && L.latest;
+  $("tblTitle" + slotIdx).innerHTML = `<span class="swatch" style="background:${COL[s.id]}"></span> ${s.id} · all fields`;
+  if (!m) { $("tbl" + slotIdx).innerHTML = `<tr><td>no data yet</td><td></td></tr>`; return; }
+  const ln = links[s.id] || {};
+  const linkTxt = (k) => ln[k] ? `${fmtAge(linkNow - ln[k].last)} · ${ln[k].where} · ${ln[k].count} msgs` : "not seen";
+  const mag = Math.hypot(m.ax, m.ay, m.az);
+  const rows = [
+    ["State machine"],
+    ["state", m.st == null ? "–" : `S${m.st} ${stName(m.st)}`], ["partner's state (as heard)", m.pst == null ? "–" : stName(m.pst)],
+    ["time in state", m.stms == null ? "–" : `${(m.stms / 1000).toFixed(1)} s`], ["last transition", m.tid ? `T${m.tid}` : "–"],
+    ["merge animation", m.omrg == null ? "–" : `${Math.round(m.omrg * 100)} %`],
+    ["Proximity"],
+    ["zone", m.zone], ["closeness", m.close.toFixed(3)], ["partner present", m.present ? "yes" : "no"],
+    ["I hear partner (median)", rssiTxt(m.my)], ["partner hears me", rssiTxt(m.peer)],
+    ["combined", m.comb == null ? "–" : `${m.comb.toFixed(1)} dBm`], ["smoothed", `${m.smooth.toFixed(1)} dBm`],
+    ["packets/s", m.pps.toFixed(1)],
+    ["Bump & IMU"],
+    ["jolt (peak, 100 ms)", `${m.jolt.toFixed(3)} g`], ["baseline |a|", `${m.base.toFixed(3)} g`],
+    ["accel x/y/z", `${m.ax.toFixed(2)} ${m.ay.toFixed(2)} ${m.az.toFixed(2)} g`], ["|a|", `${mag.toFixed(3)} g`],
+    ["gyro x/y/z", `${m.gx.toFixed(0)} ${m.gy.toFixed(0)} ${m.gz.toFixed(0)} °/s`],
+    ["bump count", m.bseq], ["my last bump", fmtAge(m.bage)], ["partner's last bump", fmtAge(m.pbage)],
+    ["last confirmed touch", fmtAge(m.mage)], ["last bump peak", `${L.lastBumpG.toFixed(2)} g`],
+    ["Orb (as drawn)"],
+    ["centre", `${m.ocx.toFixed(0)}, ${m.ocy.toFixed(0)} px`], ["radius", `${m.orad.toFixed(1)} px`],
+    ["brightness", m.obri.toFixed(2)], ["partner presence", m.opres.toFixed(2)], ["flash", m.owht.toFixed(2)],
+    ["my / partner colour", `#${m.col} / #${m.pcol}`], ["debug overlay", m.dbg ? "on" : "off"],
+    ["Power & system"],
+    ["battery", `${m.batt}% · ${m.mv} mV${m.chg ? " · charging" : ""}`], ["USB VBUS", `${m.vbus} mV`],
+    ["free heap", `${(m.heap / 1024).toFixed(0)} KB`], ["uptime", `${(m.t / 1000).toFixed(0)} s`],
+    ["Links to this viewer"],
+    ["Wi-Fi", m.ip ? `${m.ip} · ${m.wifi} dBm` : "not connected"],
+    ["via USB", linkTxt("usb")], ["via Wi-Fi", linkTxt("wifi")],
+  ];
+  $("tbl" + slotIdx).innerHTML = rows.map((r) => r.length === 1
+    ? `<tr class="group"><td colspan="2">${r[0]}</td></tr>` : `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");
+}
+
+function renderLinks() {
+  for (const s of SLOTS) {
+    const ln = links[s.id] || {};
+    screens[s.id].pills.forEach((p) => {
+      const l = ln[p.dataset.k];
+      const live = l && linkNow - l.last < 2000;
+      p.classList.toggle("live", !!live);
+      p.title = l ? `${l.where}, last ${fmtAge(linkNow - l.last)}` : "not seen";
+    });
+  }
+}
+
+const logEl = $("log");
+function logEvent(t, who, text, cls = "") {
+  const d = new Date(t);
+  const ts = d.toLocaleTimeString([], { hour12: false }) + "." + String(d.getMilliseconds()).padStart(3, "0");
+  const row = document.createElement("div");
+  const sw = who ? `<span class="who"><span class="swatch" style="background:${COL[who] || "#888"};width:8px;height:8px"></span> ${who}</span>` : `<span class="who"></span>`;
+  row.innerHTML = `<span class="t">${ts}</span>${sw}<span class="${cls}"></span>`;
+  row.lastChild.textContent = text;
+  logEl.prepend(row);
+  while (logEl.children.length > 300) logEl.lastChild.remove();
+}
+
+// ---------------------------------------------------------------------------
+// Incoming data
+// ---------------------------------------------------------------------------
+function onMsg(m) {
+  const L = lamp(m.id);
+  const t = m._rx;
+  if (m.ev) {
+    if (m.ev === "bump") { L.lastBumpG = m.g; L.bumps.push({ t }); logEvent(t, m.id, `bump ${m.g.toFixed(2)} g (count ${m.bseq})`); }
+    else if (m.ev === "jolt") logEvent(t, m.id, `jolt ${m.g.toFixed(2)} g${m.g >= cfg.cBumpG ? " (over threshold)" : ""}`);
+    else if (m.ev === "mutual") {
+      if (!mutuals.some((x) => Math.abs(x.t - t) < 1500)) mutuals.push({ t, id: m.id });
+    }
+    else if (m.ev === "fsm") {
+      const rs = m.rssi == null ? "" : ` at ${m.rssi.toFixed(1)} dBm`;
+      logEvent(t, m.id, `${stName(m.from)} → ${stName(m.to)} (T${m.tid})${rs}; partner ${stName(m.pst)}`, m.to >= 4 ? "mutual" : "fsm");
+      if (m.to === 4 || m.to === 5) {
+        const b = $("mutualBanner");
+        b.textContent = m.to === 4 ? `✔ TOUCH: mutual knock confirmed (${m.id}, T${m.tid})` : `✔ MERGE: hers' orb crosses onto mine (${m.id})`;
+        b.classList.add("show");
+        clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove("show"), 2500);
+      }
+    }
+    else if (m.ev === "boot") logEvent(t, m.id, "booted");
+    else if (m.ev === "log") logEvent(t, m.id, m.text);
+    return;
+  }
+  for (const k in m) if (k[0] === "c" && k[1] === k[1].toUpperCase() && k[1] !== k[1].toLowerCase()) cfg[k] = m[k];
+  if ("dispW" in m) L.geom = { w: m.dispW, h: m.dispH, rot: m.rot };
+  L.latest = m;
+  L.hist.push({ t, my: m.my === -128 ? null : m.my, smooth: m.present ? m.smooth : null, jolt: m.jolt, st: m.st });
+  const cut = Date.now() - HIST_MS;
+  while (L.hist.length && L.hist[0].t < cut) L.hist.shift();
+  while (L.bumps.length && L.bumps[0].t < cut) L.bumps.shift();
+}
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    if (d.type === "msg") onMsg(d.msg);
+    else if (d.type === "links") { links = d.links; linkNow = d.now; clockSkew = Date.now() - d.now; }
+    else if (d.type === "shot") showShot(d.id, d.t);
+    else if (d.type === "mark") { marks.push({ t: d.msg._rx, label: d.msg.mark }); logEvent(d.msg._rx, null, `▶ ${d.msg.mark}`, "mark"); $("lastmark").textContent = `last mark: ${d.msg.mark}`; }
+  };
+  es.onerror = () => { logEvent(Date.now(), null, "lost connection to lampview server; retrying…", "mark"); };
+}
+
+fetch("/state").then((r) => r.json()).then((st) => {
+  $("logpath").textContent = "logging to " + st.log.split(/[\\/]/).slice(-2).join("/");
+  for (const id in st.cfg) {
+    Object.assign(cfg, st.cfg[id]);
+    if ("dispW" in st.cfg[id]) lamp(id).geom = { w: st.cfg[id].dispW, h: st.cfg[id].dispH, rot: st.cfg[id].rot };
+  }
+  for (const id in st.latest) onMsg(st.latest[id]);
+  links = st.links; linkNow = st.now;
+  connect();
+});
+
+// ---------------------------------------------------------------------------
+// Real screenshots (USB), shown beside the copy
+// ---------------------------------------------------------------------------
+function requestShot(id) {
+  const scr = screens[id];
+  scr.shotBtn.disabled = true;
+  scr.shotBtn.textContent = "Capturing…";
+  fetch("/shot", { method: "POST", body: JSON.stringify({ id }) }).then((r) => r.json()).then((res) => {
+    if (res.error) {
+      logEvent(Date.now(), id, `screenshot failed: ${res.error}`, "mark");
+      scr.shotBtn.disabled = false; scr.shotBtn.textContent = "Capture real screen";
+    } else {
+      scr.shotTimer = setTimeout(() => {  // no picture after 10 s: give up
+        scr.shotBtn.disabled = false; scr.shotBtn.textContent = "Capture real screen";
+        logEvent(Date.now(), id, "screenshot timed out", "mark");
+      }, 10000);
+    }
+  });
+}
+
+function showShot(id, t) {
+  const scr = screens[id];
+  if (!scr) return;
+  clearTimeout(scr.shotTimer);
+  scr.shotBtn.disabled = false; scr.shotBtn.textContent = "Capture real screen";
+  scr.realImg.src = `/shot/${id}.png?t=${t}`;
+  scr.realCap.textContent = `Actual screen, captured ${new Date(t).toLocaleTimeString([], { hour12: false })}`;
+  scr.real.hidden = false;
+  logEvent(t, id, "real screen captured");
+}
+
+function renderGeomWarnings() {
+  for (const s of SLOTS) {
+    const L = lamps[s.id], el = screens[s.id].geomwarn;
+    const g = L && L.geom;
+    const bad = g && (g.w !== SCREEN_W || g.h !== SCREEN_H);
+    el.classList.toggle("show", !!bad);
+    if (bad) el.textContent = `⚠ ${s.id}'s screen is ${g.w}×${g.h} (rotation ${g.rot}). The firmware lays the UI out ` +
+      `for ${SCREEN_W}×${SCREEN_H}, so this copy will NOT match the device. Use "Capture real screen" to see it.`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Controls
+// ---------------------------------------------------------------------------
+function postMark(label) {
+  fetch("/mark", { method: "POST", body: JSON.stringify({ label }) });
+}
+QUICK_MARKS.forEach((q) => {
+  const b = document.createElement("button");
+  b.textContent = q; b.onclick = () => postMark(q);
+  $("quickmarks").appendChild(b);
+});
+$("markbtn").onclick = () => { const v = $("marktext").value.trim(); if (v) { postMark(v); $("marktext").value = ""; } };
+$("marktext").addEventListener("keydown", (e) => { if (e.key === "Enter") $("markbtn").click(); });
+$("pause").onclick = (e) => {
+  paused = !paused; pausedAt = Date.now() - clockSkew;
+  e.target.classList.toggle("on", paused);
+  e.target.textContent = paused ? "Resume charts" : "Pause charts";
+};
+
+// ---------------------------------------------------------------------------
+// Main loop
+// ---------------------------------------------------------------------------
+let lastFrame = performance.now(), lastSlow = 0;
+function frame(ts) {
+  const dt = Math.min(0.1, (ts - lastFrame) / 1000);
+  lastFrame = ts;
+  for (const s of SLOTS) {
+    const L = lamps[s.id], scr = screens[s.id];
+    const live = L && L.latest;
+    scr.waiting.style.display = live ? "none" : "flex";
+    if (live) { easeDisplay(L, dt); renderScreen(scr, L); }
+  }
+  const now = paused ? pausedAt : Date.now() - clockSkew;
+  const win = +$("win").value * 1000;
+  rssiChart.draw(now, win);
+  joltChart.draw(now, win);
+  if (ts - lastSlow > 200) {
+    lastSlow = ts;
+    renderSummary(); renderTable(0); renderTable(1); renderLinks(); renderGeomWarnings();
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
